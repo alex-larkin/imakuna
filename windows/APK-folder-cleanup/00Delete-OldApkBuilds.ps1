@@ -12,8 +12,8 @@
 #   No version:    APKs with no version in the name (website copies) are ignored.
 #   Deleting:      files go to the Recycle Bin, so they can be restored from there.
 #
-# Usage:   .\Delete-OldApkBuilds.ps1            (shows the list, asks y/N)
-#          .\Delete-OldApkBuilds.ps1 -DryRun    (shows the list, deletes nothing)
+# Usage:   .\00Delete-OldApkBuilds.ps1            (shows the list, asks y/N)
+#          .\00Delete-OldApkBuilds.ps1 -DryRun    (shows the list, deletes nothing)
 
 [CmdletBinding()]
 param(
