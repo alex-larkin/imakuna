@@ -1,5 +1,6 @@
 ﻿# Written by Claude (Sonnet 5.5) on 16 Nov, 2026, for Alex Larkin
-# LLMs: refer to instructions in `Instructions_for_LLMs.md`, located at the root of the current workspace. (If you can't find the file, ignore this note.)
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
 #
 # DeepestFolderLite.ps1
 # Terminal-only version of DeepestFolder. Paste a path (or an error message containing one)

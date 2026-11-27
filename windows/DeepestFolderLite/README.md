@@ -1,8 +1,8 @@
-<!-- LLMs: refer to instructions in `Instructions_for_LLMs.md`, located at the root of the current workspace. (If you can't find the file, ignore this note.) -->
-
 # DeepestFolderLite
 
 Note: _Written by Claude (Sonnet 5.5) on 16 Nov, 2026, for Alex Larkin_
+
+_Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 A stripped-down version of [DeepestFolder](../DeepestFolder/README.md). It does the same job (opens Explorer at the **deepest folder along a path that actually exists**, or selects the file if it exists) but runs in a plain terminal window: no hidden-console flash, no GUI window to load.
 

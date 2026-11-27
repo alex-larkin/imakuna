@@ -1,8 +1,8 @@
-<!-- LLMs: refer to instructions in `Instructions_for_LLMs.md`, located at the root of the current workspace. (If you can't find the file, ignore this note.) -->
-
 # DeepestFolder
 
 Note: _Written by Claude (Sonnet 5.5) on 16 Nov, 2026, for Alex Larkin_
+
+_Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 A small Windows tool for when a path doesn't exist (a moved folder, a disconnected drive, a stale link). Paste the path, or a whole error message that contains one, and it opens Explorer at the **deepest folder along that path that actually exists**. If the path points to a file that exists, it opens the folder with the file selected.
 

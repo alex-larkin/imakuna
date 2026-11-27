@@ -1,7 +1,6 @@
-# LLMs: refer to instructions in `Instructions_for_LLMs.md`, located at the root of the current workspace.
-# (If you can't find the file, ignore this note.)
-
 # Written by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
 
 import os
 import yaml
