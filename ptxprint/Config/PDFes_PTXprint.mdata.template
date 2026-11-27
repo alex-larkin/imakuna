@@ -1,0 +1,27 @@
+' Written by Claude (Claude Opus 5.5) on 27 Nov, 2026, for Alex Larkin.
+' Copyright (C) 2026 SIL Global
+' SPDX-License-Identifier: MIT
+'
+' Carpetas que usan Copiar_PDFes_a_Dropbox.bat y Borrar_PDFes_de_Origen.bat.
+' La primera vez, los .bat copian esta plantilla a PDFes_PTXprint.mdata
+' (ignorado por git). Edite ESE archivo, no esta plantilla.
+' Ver README.md > "Data file setup" / "Configuracion del archivo de datos".
+
+{Destino}
+' Carpeta de impresion donde Copiar_PDFes_a_Dropbox.bat deja los PDF finales
+[DEST]
+ESCRIBA_AQUI_LA_CARPETA_DE_DESTINO
+
+{Origen}
+' Carpeta ptxprint del proyecto QURB (Chaupi)
+[SRC1]
+C:\My Paratext 9 Projects\QURB\local\ptxprint
+' Carpeta ptxprint del proyecto QXTB (Tusi)
+[SRC2]
+C:\My Paratext 9 Projects\QXTB\local\ptxprint
+' Carpeta ptxprint del proyecto QVAB (Ambo Pasco)
+[SRC3]
+C:\My Paratext 9 Projects\QVAB\local\ptxprint
+' Carpeta ptxprint del proyecto QVNB (Norte de Junin)
+[SRC4]
+C:\My Paratext 9 Projects\QVNB\local\ptxprint
