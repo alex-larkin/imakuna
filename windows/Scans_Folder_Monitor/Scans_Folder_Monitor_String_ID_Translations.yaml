@@ -1,0 +1,181 @@
+# Scans_Folder_Monitor_String_ID_Translations.yaml
+# Every user-facing string in Scans Folder Monitor, shown or spoken.
+#   Written by Claude (Claude Opus 5.5) on 30 Nov, 2026, for Alex Larkin.
+#   Copyright © 2026 SIL Global
+#   SPDX-License-Identifier: MIT
+#   Updated for 2.0 by Claude (Claude Opus 5.5) on 01 Dec, 2026: toolbar and overlay strings.
+#   Updated by Claude (Claude Opus 5.5) on 01 Dec, 2026: CHIME FAILED marker.
+#   Updated for 3.0 by Claude (Claude Opus 5.5) on 02 Dec, 2026: page view, folders, delete, screen on.
+
+meta:
+  fallbacks:
+    eng:              # (null) = the root language
+
+strings:
+  window_title:
+    context: Main window title bar.
+    eng: Scans Folder Monitor
+
+  speak_one_page:
+    context: Spoken after the chime when a 1-page document arrives.
+    eng: One page
+
+  speak_n_pages:
+    context: Spoken after the chime when a multi-page document arrives. {n} = page count.
+    eng: "{n} pages"
+
+  speak_scan_failed:
+    context: Spoken after the chime when a new PDF could not be opened (corrupt or never finished syncing).
+    eng: Scan could not be opened
+
+  speak_n_new_scans:
+    context: Spoken once for a burst of many files arriving together. {n} = number of files.
+    eng: "{n} new scans"
+
+  speak_n_failed_suffix:
+    context: Appended to speak_n_new_scans when some files in the burst failed. {n} = failed count.
+    eng: ", {n} could not be opened"
+
+  status_page_of:
+    context: Status bar. Current page within the document being shown.
+    eng: Page {page} of {pages}
+
+  status_document_of:
+    context: Status bar. Position of the shown document in the whole history (oldest = 1).
+    eng: Document {index} of {count}
+
+  status_arrived:
+    context: Status bar. When the shown file arrived. {time} = date and time.
+    eng: Arrived {time}
+
+  notice_folder_missing:
+    context: Shown in the view area when the watched folder does not exist (e.g. OneDrive not running).
+    eng: "Folder not found: {folder}. Waiting for it to appear."
+
+  notice_no_documents:
+    context: Shown in the view area when the watched folder has no PDFs yet.
+    eng: No documents yet. Waiting for scans.
+
+  card_open_failed:
+    context: Shown in place of the page when a PDF cannot be opened. {name} = file name.
+    eng: "Could not open this PDF:\n{name}"
+
+  totals_label:
+    context: Top-right running totals since the last Reset.
+    eng: "{pdfs} PDFs · {pages} pages"
+
+  menu_reset:
+    context: Right-click menu item on the totals label; sets both totals to zero.
+    eng: Reset
+
+  big_page_count_one:
+    context: Large overlay shown for a few seconds when a 1-page document arrives.
+    eng: 1 page
+
+  big_page_count_n:
+    context: Large overlay shown for a few seconds when a multi-page document arrives. {n} = page count.
+    eng: "{n} pages"
+
+  # -- 2.0 toolbar and overlay ------------------------------------------------
+
+  toolbar_chime:
+    context: Toolbar checkbox. Turns the arrival chime on or off.
+    eng: Enable Chime
+
+  toolbar_speech:
+    context: Toolbar checkbox. Turns the spoken page count on or off.
+    eng: Enable Page Count Announcement
+
+  toolbar_full_size:
+    context: Toolbar checkbox. When on, letter- or A4-width pages are drawn at 100% instead of the zoom value.
+    eng: Letter/A4 pages at 100%
+
+  toolbar_zoom:
+    context: Toolbar label in front of the zoom number box.
+    eng: "Zoom:"
+
+  toolbar_zoom_suffix:
+    context: Shown after the number in the zoom box (keep the leading space).
+    eng: " %"
+
+  toolbar_muted:
+    context: Red toolbar marker, shown only when both the chime and the page count announcement are off.
+    eng: MUTED
+
+  tooltip_muted:
+    context: Tooltip on the MUTED marker.
+    eng: Chime and announcement are both off. A failed scan will be silent.
+
+  toolbar_chime_failed:
+    context: Red toolbar marker, shown when the last chime could not be played. Hidden again when a chime plays.
+    eng: CHIME FAILED
+
+  tooltip_chime_failed:
+    context: Tooltip on the CHIME FAILED marker.
+    eng: The last chime could not be played, so a missing scan may be silent. Check the speakers, or turn on the page count announcement. Details are in the log.
+
+  status_separator:
+    context: Status bar. Goes between the document, page, arrival time and file name (keep the spaces).
+    eng: "   ·   "
+
+  big_n_new_scans:
+    context: Large overlay shown for a few seconds when a burst of many files arrives. {n} = number of files.
+    eng: "{n} new scans"
+
+  # -- 3.0 ----------------------------------------------------------------------
+
+  toolbar_show_all_pages:
+    context: Toolbar checkbox. On = every page of each PDF; off = only page 1, with a page-count circle.
+    eng: Show all pages
+
+  toolbar_keep_screen_on:
+    context: Toolbar checkbox. Keeps the display from sleeping while scanning.
+    eng: Keep screen on
+
+  tooltip_keep_screen_on:
+    context: Tooltip on the Keep screen on checkbox. {minutes} = how long after a scan (a number).
+    eng: Keeps the display awake while this window is active, and for {minutes} minutes after a scan arrives.
+
+  combo_add_folder:
+    context: Last item in the watched-folder dropdown; opens a folder picker.
+    eng: Add folder…
+
+  picker_title:
+    context: Title of the folder picker opened by "Add folder…".
+    eng: Choose a folder to watch
+
+  menu_delete:
+    context: Right-click menu item on a page or thumbnail. Opens the delete confirmation.
+    eng: Delete…
+
+  confirm_delete_title:
+    context: Title of the delete confirmation dialog.
+    eng: Delete document?
+
+  confirm_delete_text_one:
+    context: Delete confirmation for a 1-page PDF. {name} = file name.
+    eng: Move {name} (1 page) to the Recycle Bin?
+
+  confirm_delete_text_n:
+    context: Delete confirmation for a multi-page PDF. {name} = file name, {pages} = page count.
+    eng: Move {name} ({pages} pages) to the Recycle Bin?
+
+  button_delete_yes:
+    context: Button in the delete confirmation that deletes the PDF (moves it to the Recycle Bin).
+    eng: Yes - delete (to Recycle Bin)
+
+  button_cancel:
+    context: Button in the delete confirmation that keeps the PDF. It is the default button.
+    eng: Cancel
+
+  delete_failed_title:
+    context: Title of the warning shown when the PDF could not be moved to the Recycle Bin.
+    eng: Could not delete
+
+  delete_failed_text:
+    context: Warning shown when the PDF could not be moved to the Recycle Bin. {name} = file name.
+    eng: "{name} could not be moved to the Recycle Bin, so it has not been deleted. Details are in the log."
+
+  delete_no_recycle_text:
+    context: Warning shown instead of the delete confirmation when the PDF is on a network or removable drive. {name} = file name.
+    eng: "{name} is on a drive without a Recycle Bin (a network or removable drive), so deleting it here would be permanent. It has not been deleted."
