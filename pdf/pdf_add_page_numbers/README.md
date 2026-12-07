@@ -1,6 +1,7 @@
 # pdf_add_page_numbers.py
 
 _Note: Written by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin_
+_Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 ## Overview
 
@@ -49,11 +50,16 @@ the script prints a warning so you can adjust their alignments.
 
 ## Requirements
 
-- Python 3
-- Packages: `pyyaml`, `pypdf`, `reportlab`
+- Python 3.11 or newer, from python.org or `winget install --exact --id Python.Python.3.13 --scope user`
+  (not the Microsoft Store version)
+- Packages (listed in `requirements.txt`): `PyYAML`, `pypdf`, `reportlab`
+
+Install them into a virtual environment ("venv": a private package folder for
+this tool) with a short path, once:
 
 ```powershell
-pip install pyyaml pypdf reportlab
+py -3.13 -m venv C:\venvs\pdf_add_page_numbers   # -3.13 picks the Python version (no long form)
+C:\venvs\pdf_add_page_numbers\Scripts\python.exe -m pip install --requirement requirements.txt
 ```
 
 ## Setup and use
@@ -64,10 +70,10 @@ pip install pyyaml pypdf reportlab
    and edit it. 
 2. Be sure to **Edit `pdf_add_page_numbers.yaml`** to set `input_path` (a single PDF file or
    a folder of PDFs) and adjust any options (see below).
-3. **Run the script:**
+3. **Run the script** from its folder, with the venv's Python:
 
    ```powershell
-   python pdf_add_page_numbers.py
+   C:\venvs\pdf_add_page_numbers\Scripts\python.exe pdf_add_page_numbers.py
    ```
 
    - If `input_path` is a **file**, the output goes to `output_path` (or, if that
@@ -160,3 +166,4 @@ collide on the same edge.
 - `pdf_add_page_numbers.py` - the script.
 - `pdf_add_page_numbers.yaml` - your local config (git-ignored, auto-created).
 - `pdf_add_page_numbers.yaml.template` - shareable config template (committed).
+- `requirements.txt` - the packages to install into the venv.

@@ -1,6 +1,7 @@
 # pdf_combine
 
 _Note: Written by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin_
+_Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 Combine every PDF in a folder into a single PDF document.
 
@@ -43,13 +44,18 @@ Key behaviors:
 
 ## Requirements
 
-- Python 3
+- Python 3.11 or newer, from python.org or `winget install --exact --id Python.Python.3.13 --scope user`
+  (not the Microsoft Store version)
 - [`pypdf`](https://pypi.org/project/pypdf/) and
-  [`PyYAML`](https://pypi.org/project/PyYAML/):
+  [`PyYAML`](https://pypi.org/project/PyYAML/), listed in `requirements.txt`.
 
-  ```
-  pip install pypdf pyyaml
-  ```
+Install them into a virtual environment ("venv": a private package folder for
+this tool) with a short path, once:
+
+```powershell
+py -3.13 -m venv C:\venvs\pdf_combine   # -3.13 picks the Python version (no long form)
+C:\venvs\pdf_combine\Scripts\python.exe -m pip install --requirement requirements.txt
+```
 
 ## Setup
 
@@ -69,10 +75,10 @@ You can get a config file two ways:
 1. Set `input_folder` in `pdf_combine.yaml` to the folder of PDFs you want to
    combine.
 2. Adjust the other settings as desired (see below).
-3. Run it:
+3. Run it from its folder, with the venv's Python:
 
    ```
-   python pdf_combine.py
+   C:\venvs\pdf_combine\Scripts\python.exe pdf_combine.py
    ```
 
 The combined PDF is written into the input folder, and progress is printed to
@@ -154,4 +160,5 @@ defaults, so a partial config still works.
 | `pdf_combine.py`            | The script.                                              |
 | `pdf_combine.yaml`          | Your local settings (git-ignored, auto-created).         |
 | `pdf_combine.yaml.template` | Committed template with safe defaults (no personal data). |
+| `requirements.txt`          | The packages to install into the venv.                   |
 | `README.md`                 | This file.                                               |

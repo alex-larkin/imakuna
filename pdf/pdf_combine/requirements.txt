@@ -1,0 +1,6 @@
+# pdf_combine dependencies (install into C:\venvs\pdf_combine - see README.md).
+# Written by Claude (Claude Opus 5.5) on 07 Dec, 2026, for Alex Larkin.
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
+PyYAML==6.0.4
+pypdf==6.6.0

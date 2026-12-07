@@ -1,6 +1,7 @@
 # images_to_pdf.py
 
 _Note: Written by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin_
+_Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 ## Overview
 
@@ -44,12 +45,17 @@ When all pages are drawn, the combined PDF is saved to the output path.
 
 ## Requirements
 
-- Python 3
-- Packages: `pyyaml`, `opencv-python` (`cv2`), `numpy`, `Pillow` (`PIL`),
-  `reportlab`
+- Python 3.11 or newer, from python.org or `winget install --exact --id Python.Python.3.13 --scope user`
+  (not the Microsoft Store version)
+- Packages (listed in `requirements.txt`): `PyYAML`, `opencv-python` (`cv2`),
+  `numpy`, `Pillow` (`PIL`), `reportlab`
+
+Install them into a virtual environment ("venv": a private package folder for
+this tool) with a short path, once:
 
 ```powershell
-pip install pyyaml opencv-python numpy Pillow reportlab
+py -3.13 -m venv C:\venvs\images_to_pdf   # -3.13 picks the Python version (no long form)
+C:\venvs\images_to_pdf\Scripts\python.exe -m pip install --requirement requirements.txt
 ```
 
 ## Setup and use
@@ -60,10 +66,10 @@ pip install pyyaml opencv-python numpy Pillow reportlab
    manually.
 2. **Edit `images_to_pdf.yaml`** to point at your input folder and output path,
    and to adjust any options (see below).
-3. **Run the script:**
+3. **Run the script** from its folder, with the venv's Python:
 
    ```powershell
-   python images_to_pdf.py
+   C:\venvs\images_to_pdf\Scripts\python.exe images_to_pdf.py
    ```
 
    The PDF is written to the `output_pdf` path from your config.
@@ -154,3 +160,4 @@ sizes (`A0`-`A6`) are defined in millimetres; US sizes in inches:
 - `images_to_pdf.py` - the script.
 - `images_to_pdf.yaml` - your local config (git-ignored, auto-created).
 - `images_to_pdf.yaml.template` - shareable config template (committed).
+- `requirements.txt` - the packages to install into the venv.

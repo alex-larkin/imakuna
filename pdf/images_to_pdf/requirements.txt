@@ -1,0 +1,9 @@
+# images_to_pdf dependencies (install into C:\venvs\images_to_pdf - see README.md).
+# Written by Claude (Claude Opus 5.5) on 07 Dec, 2026, for Alex Larkin.
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
+PyYAML==6.0.4
+opencv-python==4.13.0.92
+numpy==2.4.6
+Pillow==12.3.0
+reportlab==4.4.7
