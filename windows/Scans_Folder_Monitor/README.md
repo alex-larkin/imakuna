@@ -66,11 +66,11 @@ All settings are saved in `Scans_Folder_Monitor_config.yaml` as soon as you chan
 
 ## Setup
 
-PySide6 won't install into the Microsoft Store Python's own folders. Its file paths are too long for the Store sandbox. Use a virtual environment with a short path instead:
+Install Python 3.11 or newer from python.org (or `winget install --exact --id Python.Python.3.13 --scope user`), not from the Microsoft Store. Then create a virtual environment with a short path. PySide6's file paths can pass Windows' 260-character limit inside a deeper folder.
 
 ```powershell
-python -m venv C:\venvs\scans_folder_monitor
-C:\venvs\scans_folder_monitor\Scripts\python.exe -m pip install -r requirements.txt
+py -3.13 -m venv C:\venvs\scans_folder_monitor   # -3.13 picks the Python version (no long form)
+C:\venvs\scans_folder_monitor\Scripts\python.exe -m pip install --requirement requirements.txt
 powershell -ExecutionPolicy Bypass -File .\Create-Desktop-Shortcut.ps1
 ```
 
@@ -127,8 +127,8 @@ The settings file, totals file and log are per-machine state, not source, and th
 ## Tests
 
 ```powershell
-C:\venvs\scans_folder_monitor\Scripts\python.exe -m pip install -r requirements-dev.txt
-C:\venvs\scans_folder_monitor\Scripts\python.exe -m pytest tests -q
+C:\venvs\scans_folder_monitor\Scripts\python.exe -m pip install --requirement requirements-dev.txt
+C:\venvs\scans_folder_monitor\Scripts\python.exe -m pytest tests --quiet
 ```
 
 The full run (about 195 tests) takes about 45 seconds, because the folder-watcher tests wait on real timers. The window's layout, focus, toolbar, folders, delete and keep-screen-on have pytest-qt tests. The real sound and speech were checked by hand.
@@ -136,7 +136,7 @@ The full run (about 195 tests) takes about 45 seconds, because the folder-watche
 Test windows are drawn **offscreen**, so a test run never flashes windows over your work. The offscreen platform can't fake dark mode, so two theme tests skip there. To run them too (they still open no visible window):
 
 ```powershell
-$env:QT_QPA_PLATFORM='windows'; C:\venvs\scans_folder_monitor\Scripts\python.exe -m pytest tests/test_theme.py "tests/test_viewer.py::test_toolbar_follows_live_theme_switch" -q
+$env:QT_QPA_PLATFORM='windows'; C:\venvs\scans_folder_monitor\Scripts\python.exe -m pytest tests/test_theme.py "tests/test_viewer.py::test_toolbar_follows_live_theme_switch" --quiet
 ```
 
 On Windows, pytest may print a "Windows fatal exception: code 0x8001010d" traceback when the first test window opens. That is Python's fault handler reporting a harmless COM notice, not a crash. The test results are what count.

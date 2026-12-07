@@ -6,6 +6,7 @@
 #   Updated by Claude (Claude Opus 5.5) on 01 Dec, 2026: CHIME FAILED marker.
 #   Updated for 3.0 by Claude (Claude Opus 5.5) on 02 Dec, 2026: themes, trays, page-1 view, folders, delete,
 #   keep screen on.
+#   Updated by Claude (Claude Opus 5.5) on 07 Dec, 2026: folder-switch test lists both folders first.
 #
 # Each layout test builds the exact situation it names (a 1.0 lesson: a layout bug
 # hid behind a different bug that happened to trigger a re-render).
@@ -86,7 +87,7 @@ def _window(qtbot, folder, width=1200, offscreen=False, **overrides):
     s, fb = config.strings()
     cfg_path = str(folder / 'cfg.yaml')
     extra = {k: overrides.pop(k) for k in ('awake',) if k in overrides}
-    cfg = dict(config.DEFAULTS, watch_folder=str(folder), watch_folders=[str(folder)], **overrides)
+    cfg = {**config.DEFAULTS, 'watch_folder': str(folder), 'watch_folders': [str(folder)], **overrides}
     totals_path = str(folder / 'totals.json')
     win = MainWindow(cfg, DocumentHistory.from_folder(str(folder)), FakeWatcher(), FakeAnnouncer(),
                      FolderTotals.load(totals_path, str(folder)), totals_path, s, fb, config_path=cfg_path,
@@ -517,7 +518,7 @@ def test_switch_folder_reloads_strip_and_totals(tmp_path, qtbot):
     b.mkdir()
     _pdf(a / 'x.pdf', [(226, 300)], 1000)
     _pdf(b / 'y.pdf', [(226, 300)], 1000)
-    win = _window(qtbot, a)
+    win = _window(qtbot, a, watch_folders=[str(a), str(b)])   # the dropdown only offers listed folders
     win.folder_totals.for_folder(str(b)).add(4)
     win.folder_combo.folder_chosen.emit(str(b))
     assert [os.path.basename(d.path) for d in win.store.docs] == ['y.pdf']
