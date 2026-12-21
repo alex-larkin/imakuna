@@ -2,7 +2,7 @@
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
 # Config externalized to YAML by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render, command-line options
 
 """pdf_combine.py -- combine all PDFs in a folder into one document.
 
@@ -18,8 +18,10 @@ A previously generated output file in the input folder is never re-merged.
 """
 
 import copy
+import argparse
 import json
 import os
+import sys
 from typing import Callable
 
 import yaml
@@ -324,7 +326,7 @@ def combine_pdfs(
     total_pages = 0
     target_w, target_h = PAGE_SIZES[target_page_size.lower()]
 
-    for filename, reader in readers.items():
+    for idx, (filename, reader) in enumerate(readers.items(), start=1):
         kept = kept_page_indices(page_counts[filename], skip)
         for i in kept:
             page = reader.pages[i]
@@ -334,7 +336,7 @@ def combine_pdfs(
         total_pages += len(kept)
         skipped = page_counts[filename] - len(kept)
         note = f", {skipped} skipped" if skipped else ""
-        print(f"Added: {filename} ({len(kept)} page(s){note})")
+        print(f"[{idx}/{len(readers)}] Added: {filename} ({len(kept)} page(s){note})")
 
     if total_pages == 0:
         raise ValueError("No pages were left to write (all unreadable or skipped)")
@@ -351,29 +353,131 @@ def combine_pdfs(
     return output_path
 
 
-def main():
-    """
-    Main entry point. Processes the folder specified in DEFAULT_INPUT_FOLDER.
-    """
-    input_folder = DEFAULT_INPUT_FOLDER
+def _positive_int(value) -> int:
+    """Return value as a positive int (an int-valued string like "4" is accepted)."""
+    if isinstance(value, bool):
+        raise ValueError(f"expected a positive whole number, got {value!r}")
+    try:
+        number = int(value)
+    except (TypeError, ValueError):
+        raise ValueError(f"expected a positive whole number, got {value!r}") from None
+    if isinstance(value, float) and value != number:
+        raise ValueError(f"expected a positive whole number, got {value!r}")
+    if number < 1:
+        raise ValueError(f"expected a positive whole number, got {value!r}")
+    return number
 
-    if not input_folder:
-        print("Error: Please set DEFAULT_INPUT_FOLDER in the USER CONFIG section.")
-        print("       This should be a folder containing PDF files to combine.")
-        return
 
-    combine_pdfs(
-        input_folder=input_folder,
-        output_prefix=DEFAULT_OUTPUT_PREFIX,
-        output_suffix=DEFAULT_OUTPUT_SUFFIX,
-        output_middle=DEFAULT_OUTPUT_MIDDLE,
-        sort_ascending=DEFAULT_SORT_ASCENDING,
-        normalize_page_size=DEFAULT_NORMALIZE_PAGE_SIZE,
-        target_page_size=DEFAULT_TARGET_PAGE_SIZE,
-        skip_pages=DEFAULT_SKIP_PAGES,
-        expected_pages=DEFAULT_EXPECTED_PAGES,
+def _expected_pages_arg(text: str) -> int:
+    try:
+        return _positive_int(text)
+    except ValueError as e:
+        raise argparse.ArgumentTypeError(str(e)) from None
+
+
+def _stdin_is_interactive() -> bool:
+    """True only when stdin is a real terminal.
+
+    On Windows, sys.stdin.isatty() is also True for the NUL device (e.g. stdin
+    redirected from nul), so ask the console API too.
+    """
+    if not sys.stdin or not sys.stdin.isatty():
+        return False
+    if os.name == "nt":
+        import ctypes
+        from ctypes import wintypes
+        kernel32 = ctypes.windll.kernel32
+        kernel32.GetStdHandle.restype = wintypes.HANDLE
+        mode = wintypes.DWORD()
+        return bool(kernel32.GetConsoleMode(kernel32.GetStdHandle(-10), ctypes.byref(mode)))
+    return True
+
+
+def _build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(
+        description="Combine all PDFs in a folder into one. Options you leave out "
+                    "come from pdf_combine.yaml. With no folder, from a terminal, "
+                    "the interactive screen opens.",
+        epilog="Exit codes: 0 done, 1 error, 2 usage, 3 page-count mismatch.",
     )
+    p.add_argument("folder", nargs="?", help="folder of PDFs (default: input_folder in the YAML)")
+    p.add_argument("--skip-pages", metavar="TEXT",
+                   help='pages to drop from every PDF, like a print dialog: "1, 3-5"')
+    p.add_argument("--expected-pages", type=_expected_pages_arg, metavar="N",
+                   help="report PDFs that don't have N pages (before skipping)")
+    p.add_argument("--allow-mismatch", action="store_true",
+                   help="combine anyway when page counts don't match")
+    p.add_argument("--page-size", choices=sorted(PAGE_SIZES), help="target paper size")
+    p.add_argument("--no-normalize", action="store_true", help="keep each page's own size")
+    p.add_argument("--prefix", help="output filename prefix")
+    middle = p.add_mutually_exclusive_group()
+    middle.add_argument("--middle", help="output filename middle text")
+    middle.add_argument("--middle-from-folder", action="store_true",
+                        help="use the folder name as the middle of the output filename")
+    p.add_argument("--descending", action="store_true", help="sort Z-A instead of A-Z")
+    p.add_argument("--no-tui", action="store_true",
+                   help="never open the interactive screen")
+    return p
+
+
+def main(argv: list[str] | None = None) -> int:
+    """Command-line entry point. Returns the exit code (0 done, 1 error, 2 usage, 3 mismatch)."""
+    args = _build_parser().parse_args(argv)
+
+    if args.folder is None and not args.no_tui and _stdin_is_interactive():
+        import pdf_combine_tui  # lazy: only the interactive path needs it
+        return pdf_combine_tui.run_tui()
+
+    cfg = load_config()
+    input_folder = args.folder or cfg["paths"]["input_folder"]
+    if not input_folder:
+        print("Error: no folder given and 'input_folder' is blank in "
+              f"{_config_path()}. Pass a folder, or set input_folder there.", file=sys.stderr)
+        return 2
+
+    try:
+        expected = args.expected_pages
+        if expected is None and cfg["page_selection"]["expected_pages"] is not None:
+            expected = _positive_int(cfg["page_selection"]["expected_pages"])
+    except ValueError as e:
+        print(f"Error: page_selection.expected_pages in {_config_path()}: {e}", file=sys.stderr)
+        return 1
+
+    if args.middle_from_folder:
+        middle = None
+    elif args.middle is not None:
+        middle = args.middle
+    else:
+        middle = cfg["output_filename"]["middle"]
+    size = args.page_size or cfg["page_normalization"]["target_page_size"]
+    if str(size).lower() not in PAGE_SIZES:
+        print(f"Error: unknown page size {size!r}; use one of {', '.join(sorted(PAGE_SIZES))}.",
+              file=sys.stderr)
+        return 1
+
+    try:
+        combine_pdfs(
+            input_folder=input_folder,
+            output_prefix=cfg["output_filename"]["prefix"] if args.prefix is None else args.prefix,
+            output_suffix=cfg["output_filename"]["suffix"],
+            output_middle=middle,
+            sort_ascending=False if args.descending else cfg["sorting"]["sort_ascending"],
+            normalize_page_size=False if args.no_normalize else cfg["page_normalization"]["normalize"],
+            target_page_size=size,
+            skip_pages=args.skip_pages if args.skip_pages is not None else cfg["page_selection"]["skip_pages"],
+            expected_pages=expected,
+            on_mismatch=(lambda _m: True) if args.allow_mismatch else None,
+        )
+    except PageCountMismatchError as e:
+        print("Page-count mismatch (use --allow-mismatch to combine anyway):")
+        for m in e.mismatches:
+            print(f"{m.filename}: {m.page_count} pages ({m.kept_count} kept)")
+        return 3
+    except (ValueError, OSError) as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
