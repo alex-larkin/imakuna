@@ -2,6 +2,7 @@
 
 _Note: Written by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin_
 _Updated by Claude (Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: interactive screen (TUI), desktop icon, skip pages, page-count check, command-line options; final-review fixes_
+_Updated by Claude (Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: numbered settings screen, if-exists setting (`--if-exists`), A5, key_reader.py_
 _Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 Combine every PDF in a folder into a single PDF document.
@@ -15,7 +16,7 @@ order, and writes the result back into that same folder as a new PDF.
 
 It is a free alternative to [ilovepdf.com](https://ilovepdf.com)'s "Merge PDF"
 tool. Run it with no folder from a real terminal, or from the desktop icon, and
-an interactive screen (a TUI, "text user interface") asks for each setting. It
+an interactive settings screen (a TUI, "text user interface") shows every setting. It
 also works as a plain command-line tool and can be called from other scripts.
 
 
@@ -24,7 +25,7 @@ Key behaviors:
 - **Ordering** — files are merged alphabetically by filename. You can flip this
   to reverse (Z-A) order via the config.
 - **Page-size normalization** — optionally rescales every page to a uniform
-  paper size (letter, A4, legal, or A3). This fixes a common problem where
+  paper size (letter, A4, A5, legal, or A3). This fixes a common problem where
   scanned PDFs (which encode their pixel dimensions as PDF "points") show up
   hugely oversized next to ordinary print-to-PDF pages. Landscape pages are
   detected and kept landscape.
@@ -90,13 +91,44 @@ Run it with no folder from a real terminal, or double-click the desktop icon
 C:\venvs\pdf_combine\Scripts\python.exe pdf_combine.py
 ```
 
-It asks for the folder, skip pages, expected pages, page size, and the output
-name, then shows a summary of your settings (including a note if the output
-file already exists and will be replaced) and asks **Yes/No** before it does
-anything. Each answer starts as the value you used last time. Your answers are
-saved back into `pdf_combine.yaml` only after you say Yes. Errors are shown on
-screen, and at the end it waits for Enter so the window doesn't vanish. The screen's text comes from
-`pdf_combine_String_ID_Translations.yaml`; set `ui.language` to pick a language.
+It shows your settings from `pdf_combine.yaml` as a numbered table:
+
+```
+ 1  Folder           C:\docs\pdfs
+ 2  Skip pages       (none)
+ 3  Expected pages   (none)
+ 4  Page size        A4
+ 5  Output name      pdfs.pdf
+ 6  If output exists Ask each time
+ 7  Sort order       A-Z
+```
+
+Press one key (no Enter needed):
+
+| Key       | Does                                                                    |
+| --------- | ----------------------------------------------------------------------- |
+| `1`-`7`   | Change just that setting. `Esc` inside an edit cancels that edit.       |
+| `C`       | Save the settings, then combine.                                        |
+| `Esc`, `Q`| Quit **without** saving the edits you made on the screen.              |
+
+The settings are: 1 Folder, 2 Skip pages, 3 Expected pages, 4 Page size (Don't
+resize / Letter / A4 / A5 / Legal / A3), 5 Output name, 6 If output exists, 7
+Sort order (A-Z / Z-A). Row 6 gets a marker when the output file already exists.
+
+After a run, **Enter** goes back to the settings screen (to change things and
+run again); **Esc** or **Q** quits. Errors are shown on screen. The screen's
+text comes from `pdf_combine_String_ID_Translations.yaml`; set `ui.language`
+to pick a language.
+
+#### If the output exists
+
+Setting 6 decides what happens when `<name>.pdf` is already in the folder
+(only that exact name counts as "exists"):
+
+- **Ask each time** (default): you are asked to overwrite it, save under a new
+  name, or go back. "Back" is pre-selected, so a stray Enter overwrites nothing.
+- **Overwrite**: replace it.
+- **New name**: save as `<name> (2).pdf`, or the first free number.
 
 To skip the screen, pass a folder or `--no-tui`. It also never opens when
 the input isn't a real terminal (for example when another script runs it).
@@ -132,12 +164,13 @@ Options you leave out come from `pdf_combine.yaml`. With no folder, it uses
 | `--skip-pages TEXT`     | Pages to drop from every PDF, like `"1, 3-5"`.                    |
 | `--expected-pages N`    | Report PDFs that don't have `N` pages (counted before skipping).  |
 | `--allow-mismatch`      | Combine anyway when page counts don't match.                      |
-| `--page-size SIZE`      | `letter`, `a4`, `legal`, or `a3`.                                 |
+| `--page-size SIZE`      | `letter`, `a4`, `a5`, `legal`, or `a3`.                         |
 | `--no-normalize`        | Keep each page's own size.                                        |
 | `--prefix TEXT`         | Output filename prefix.                                           |
 | `--middle TEXT`         | Output filename middle text.                                      |
 | `--middle-from-folder`  | Use the folder's name as the middle (not with `--middle`).        |
 | `--descending`          | Sort Z-A instead of A-Z.                                          |
+| `--if-exists CHOICE`    | If the output exists: `overwrite` or `new-name` (see [If the output exists](#if-the-output-exists)). |
 | `--no-tui`              | Never open the interactive screen.                                |
 
 Exit codes: `0` done, `1` error, `2` usage error (including no folder given and
@@ -150,6 +183,15 @@ warnings first. A malformed `pdf_combine.yaml` is reported with its path
 The command line never asks questions. The combined PDF is written into the
 input folder, and progress is printed to the console (one line per file added,
 plus a final summary).
+
+### If the output exists
+
+`--if-exists overwrite` replaces `<name>.pdf`; `--if-exists new-name` saves as
+`<name> (2).pdf` (or the first free number). Without the option, the YAML
+`output_filename.if_exists` applies. The command line never asks, so the YAML
+value `ask` is treated as `new-name` there. **This changed:** before, the
+command line overwrote the file in that case. Pass `--if-exists overwrite` to
+keep the old behavior.
 
 ### Skip pages
 
@@ -201,6 +243,7 @@ combine_pdfs(
 it raises `PageCountMismatchError` (its `.mismatches` lists them). To decide
 yourself, pass `on_mismatch=`, a function that receives that list and returns
 `True` to continue or `False` to cancel (it then returns `None`).
+Pass `if_exists="overwrite"` or `"new-name"` to choose what happens when the output file exists.
 
 ## Configuration reference
 
@@ -218,6 +261,9 @@ output_filename:
   # middle: null = use folder name; "" = omit; "text" = literal text
   middle: ""
   suffix: ""
+  # If the output file exists: ask (screen asks; command line = new-name),
+  # overwrite, or new-name ("name (2).pdf").
+  if_exists: ask
 
 sorting:
   # true  -> combine input files A-Z; false -> Z-A.
@@ -226,7 +272,7 @@ sorting:
 page_normalization:
   # Rescale every page to a uniform paper size (see "What it does" above).
   normalize: true
-  # Target paper size: letter, a4, legal, or a3.
+  # Target paper size: letter, a4, a5, legal, or a3.
   target_page_size: a4
 
 page_selection:
@@ -246,9 +292,10 @@ ui:
 | `output_filename.prefix`             | string  | Text placed before the middle component.                          |
 | `output_filename.middle`             | string/null | `null` = folder name, `""` = omit, `"text"` = literal text.    |
 | `output_filename.suffix`             | string  | Text placed after the middle component.                           |
+| `output_filename.if_exists`          | string  | `ask`, `overwrite`, or `new-name`. The command line treats `ask` as `new-name`. |
 | `sorting.sort_ascending`             | bool    | `true` = merge A-Z, `false` = merge Z-A.                          |
 | `page_normalization.normalize`       | bool    | Rescale all pages to a uniform paper size.                        |
-| `page_normalization.target_page_size`| string  | `letter`, `a4`, `legal`, or `a3`.                                 |
+| `page_normalization.target_page_size`| string  | `letter`, `a4`, `a5`, `legal`, or `a3`.                         |
 | `page_selection.skip_pages`          | string  | Pages to drop from every PDF, like `"1, 3-5"`. `""` = keep all.   |
 | `page_selection.expected_pages`      | int/null | Flag PDFs that don't have this many pages. `null` = no check.    |
 | `ui.language`                        | string  | Language code for the interactive screen.                         |
@@ -261,15 +308,16 @@ its path.
 
 ## Notes & limitations
 
-- The output PDF is written **into the input folder**, and an existing file with
-  the same name is overwritten. On a re-run, that previous output is left out of
-  the merge, so it is never merged into itself. (An older combined PDF saved
+- The output PDF is written **into the input folder**. What happens when
+  `<name>.pdf` already exists is the `if_exists` setting (see
+  [If the output exists](#if-the-output-exists)).
+- Earlier outputs (`<name>.pdf` and `<name> (n).pdf`) are never inputs, so a
+  re-run never merges a previous output into itself. A source PDF that happens
+  to be named like that is left out, with a notice. (An older combined PDF saved
   under a *different* name is still picked up; move it out of the folder.)
 - Files that fail to read, or whose pages can't be processed, are skipped
   whole with an error message (none of their pages are added); the rest are
   still combined. If no pages can be read at all, the script raises an error.
-- A PDF in the folder with the same name as the output file is left out (with a
-  notice) and then replaced.
 - Hand-edited values are tidied when the config loads: numbers in text settings
   (such as `skip_pages: 1`) become text, blanks become empty text, and an
   unknown `target_page_size` falls back to `a4` with a warning. Saved settings
@@ -292,7 +340,8 @@ C:\venvs\pdf_combine\Scripts\python.exe -m pytest
 | File                                       | Purpose                                                  |
 | ------------------------------------------ | -------------------------------------------------------- |
 | `pdf_combine.py`                           | The script and command-line interface.                   |
-| `pdf_combine_tui.py`                       | The interactive screen.                                  |
+| `pdf_combine_tui.py`                       | The interactive settings screen.                         |
+| `key_reader.py`                            | Waits for one keypress (no Enter) for the screen.        |
 | `page_selection.py`                        | Parses skip-page text; finds PDFs with the wrong page count. |
 | `pdf_combine_String_ID_Translations.yaml`  | All text shown in the interactive screen, by language.   |
 | `translations.py`                          | Loads that translations file.                            |
