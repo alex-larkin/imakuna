@@ -1,6 +1,9 @@
 # pdf_combine dependencies (install into C:\venvs\pdf_combine - see README.md).
 # Written by Claude (Claude Opus 5.5) on 07 Dec, 2026, for Alex Larkin.
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: added questionary and rich for the TUI.
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
 PyYAML==6.0.4
 pypdf==6.6.0
+questionary==2.1.1
+rich==15.0.0
