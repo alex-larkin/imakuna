@@ -1,7 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: numbered settings screen replaces the step-by-step questions
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: numbered settings screen replaces the step-by-step questions; save/page-count errors handled, blank-folder name label
 
 """pdf_combine_tui.py -- the interactive settings screen for pdf_combine.
 
@@ -116,6 +116,10 @@ def table_rows(settings: dict) -> list[tuple[str, str, str]]:
     size = (tr("label_size_resized", size=pn["target_page_size"].upper())
             if pn["normalize"] else tr("label_not_resized"))
     exists_value = _if_exists_label(if_exists)
+    # With no folder yet, "the folder's name" is unknown ("." would show as "..pdf").
+    blank_folder = not settings["paths"]["input_folder"].strip()
+    output_value = (tr("label_none") if blank_folder and settings["output_filename"]["middle"] is None
+                    else _output_name(settings))
     if _output_exists(settings):
         exists_value += "   " + tr("label_exists_marker")
     return [
@@ -124,7 +128,7 @@ def table_rows(settings: dict) -> list[tuple[str, str, str]]:
         ("3", tr("label_expected_pages"),
          tr("label_none") if ps["expected_pages"] is None else str(ps["expected_pages"])),
         ("4", tr("label_page_size"), size),
-        ("5", tr("label_output_name"), _output_name(settings)),
+        ("5", tr("label_output_name"), output_value),
         ("6", tr("label_if_exists"), exists_value),
         ("7", tr("label_sort_order"),
          tr("menu_sort_asc") if settings["sorting"]["sort_ascending"] else tr("menu_sort_desc")),
@@ -362,10 +366,10 @@ def _page_count(path: str) -> int:
 
 def _combine(settings: dict, if_exists: str) -> None:
     """Save the settings, combine, and print the outcome."""
-    pdf_combine.save_config(settings)
     of, pn, ps = settings["output_filename"], settings["page_normalization"], settings["page_selection"]
     console.print()
     try:
+        pdf_combine.save_config(settings)
         output = pdf_combine.combine_pdfs(
             input_folder=settings["paths"]["input_folder"],
             output_prefix=of["prefix"],
@@ -379,16 +383,15 @@ def _combine(settings: dict, if_exists: str) -> None:
             on_mismatch=ask_on_mismatch,
             if_exists=if_exists,
         )
+        if output is None:
+            console.print(tr("result_cancelled"), markup=False)
+        else:
+            console.print(tr("result_done", path=output, pages=_page_count(output)),
+                          style="green", markup=False)
     except _Aborted:
-        output = None  # Esc or Ctrl+C at the mismatch question = cancel
+        console.print(tr("result_cancelled"), markup=False)  # Esc/Ctrl+C at the mismatch question
     except (ValueError, OSError) as e:
         console.print(tr("error_combine_failed", message=str(e)), style="red", markup=False)
-        return
-    if output is None:
-        console.print(tr("result_cancelled"), markup=False)
-    else:
-        console.print(tr("result_done", path=output, pages=_page_count(output)),
-                      style="green", markup=False)
 
 
 def _loop(settings: dict) -> int:

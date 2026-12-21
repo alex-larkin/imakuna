@@ -1,6 +1,6 @@
 # Tests for the pdf_combine settings screen (pure parts, and the loop with a fake key reader)
 #   Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
-#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: rewritten for the numbered settings screen
+#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: rewritten for the numbered settings screen; stricter loop tests, error handling
 #   Copyright © 2026 SIL Global
 #   SPDX-License-Identifier: MIT
 
@@ -213,9 +213,11 @@ def screen(tmp_path, monkeypatch):
     monkeypatch.setattr(tui, "console", Console(file=s.out, width=120))
 
     def fake_read_key(allowed, **kwargs):
+        assert allowed in (tui.TABLE_KEYS, tui.AFTER_RUN_KEYS), f"unexpected allowed set {allowed}"
         key = s.keys.pop(0)
         if key == "ctrl-c":
             raise KeyboardInterrupt
+        assert key in allowed, f"scripted key {key!r} is not allowed here ({sorted(allowed)})"
         return key
 
     def fake_combine(**kwargs):
@@ -232,6 +234,7 @@ def screen(tmp_path, monkeypatch):
 def test_quit_discards_unsaved_edits(screen):
     screen.keys = ["3", "escape"]
     assert tui.run_tui() == 0
+    assert not screen.keys
     assert screen.yaml_path.read_bytes() == screen.yaml_before
     assert not screen.calls
 
@@ -239,6 +242,7 @@ def test_quit_discards_unsaved_edits(screen):
 def test_combine_saves_then_runs_and_enter_returns(screen):
     screen.keys = ["3", "c", "enter", "q"]
     assert tui.run_tui() == 0
+    assert not screen.keys
     saved = yaml.safe_load(screen.yaml_path.read_text(encoding="utf-8"))
     assert saved["page_selection"]["expected_pages"] == 4
     assert len(screen.calls) == 1
@@ -252,6 +256,7 @@ def test_ask_back_returns_without_saving(screen, monkeypatch):
     monkeypatch.setattr(tui, "_ask_existing", lambda settings: None)
     screen.keys = ["c", "q"]
     assert tui.run_tui() == 0
+    assert not screen.keys
     assert not screen.calls
     assert screen.yaml_path.read_bytes() == screen.yaml_before
 
@@ -261,6 +266,7 @@ def test_ask_new_name_passes_new_name(screen, monkeypatch):
     monkeypatch.setattr(tui, "_ask_existing", lambda settings: "new-name")
     screen.keys = ["c", "q"]
     assert tui.run_tui() == 0
+    assert not screen.keys
     assert screen.calls[0]["if_exists"] == "new-name"
 
 
@@ -271,6 +277,7 @@ def test_precheck_error_stays_on_screen_and_saves_nothing(screen):
     before = screen.yaml_path.read_bytes()
     screen.keys = ["c", "q"]
     assert tui.run_tui() == 0
+    assert not screen.keys
     assert not screen.calls
     assert tui.tr("error_folder_missing") in screen.out.getvalue()
     assert screen.yaml_path.read_bytes() == before
@@ -279,12 +286,61 @@ def test_precheck_error_stays_on_screen_and_saves_nothing(screen):
 def test_ctrl_c_at_table_returns_0(screen):
     screen.keys = ["ctrl-c"]
     assert tui.run_tui() == 0
+    assert not screen.keys
 
 
 def test_escape_after_run_quits(screen):
     screen.keys = ["c", "escape"]
     assert tui.run_tui() == 0
+    assert not screen.keys
     assert len(screen.calls) == 1
+
+
+def test_ctrl_c_after_run_quits(screen):
+    screen.keys = ["c", "ctrl-c"]
+    assert tui.run_tui() == 0
+    assert len(screen.calls) == 1
+    assert not screen.keys
+
+
+def test_cancelled_mismatch_shows_cancelled_and_continues(screen, monkeypatch):
+    def cancelled(**kwargs):
+        raise tui._Aborted()
+
+    monkeypatch.setattr(pdf_combine, "combine_pdfs", cancelled)
+    screen.keys = ["c", "enter", "q"]
+    assert tui.run_tui() == 0
+    assert tui.tr("result_cancelled") in screen.out.getvalue()
+    assert not screen.keys
+
+
+def test_save_error_is_shown_and_returns_to_after_run_prompt(screen, monkeypatch):
+    def cannot_save(cfg):
+        raise PermissionError("read-only file")
+
+    monkeypatch.setattr(pdf_combine, "save_config", cannot_save)
+    screen.keys = ["c", "enter", "q"]
+    assert tui.run_tui() == 0
+    assert "read-only file" in screen.out.getvalue()
+    assert not screen.calls
+    assert not screen.keys
+
+
+def test_page_count_error_is_shown_and_returns_to_after_run_prompt(screen, monkeypatch):
+    def cannot_read(path):
+        raise OSError("cannot read output")
+
+    monkeypatch.setattr(tui, "_page_count", cannot_read)
+    screen.keys = ["c", "enter", "q"]
+    assert tui.run_tui() == 0
+    assert "cannot read output" in screen.out.getvalue()
+    assert not screen.keys
+
+
+def test_blank_folder_with_folder_name_middle_shows_none_label():
+    cfg = _cfg("")
+    cfg["output_filename"]["middle"] = None
+    assert tui.table_rows(cfg)[4][2] == tui.tr("label_none")
 
 
 # ------------------------------ error pause ------------------------------
