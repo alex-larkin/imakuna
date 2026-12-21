@@ -2,7 +2,7 @@
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
 # Config externalized to YAML by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render, command-line options
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render, command-line options; final-review fixes (config robustness, single-quoted YAML, per-file page errors, same-name notice)
 
 """pdf_combine.py -- combine all PDFs in a folder into one document.
 
@@ -94,7 +94,10 @@ _CONFIG_HEADER = "# pdf_combine.yaml -- settings for pdf_combine.py (auto-create
 
 
 def _scalar(value) -> str:
-    """A YAML scalar. JSON scalars are valid YAML and keep backslashes/null safe."""
+    """A YAML scalar. Strings are single-quoted so backslashes in Windows paths
+    stay literal and are safe to hand-edit; bool/int/null use JSON (valid YAML)."""
+    if isinstance(value, str):
+        return "'" + value.replace("'", "''") + "'"
     return json.dumps(value, ensure_ascii=False)
 
 
@@ -159,6 +162,35 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return result
 
 
+class ConfigError(Exception):
+    """The config file exists but can't be read (for example, malformed YAML)."""
+
+
+def _normalize_config(cfg: dict) -> dict:
+    """Coerce hand-edited values to the types the rest of the code expects."""
+    for section, key in (("paths", "input_folder"), ("output_filename", "prefix"),
+                         ("output_filename", "suffix"), ("page_selection", "skip_pages"),
+                         ("ui", "language")):
+        values = cfg.get(section)
+        if isinstance(values, dict):
+            v = values.get(key)
+            values[key] = "" if v is None else str(v)
+    of = cfg.get("output_filename")
+    if isinstance(of, dict) and of.get("middle") is not None:  # None = folder name
+        of["middle"] = str(of["middle"])
+    pn = cfg.get("page_normalization")
+    if isinstance(pn, dict):
+        size = str(pn.get("target_page_size", "")).strip().lower()
+        if size not in PAGE_SIZES:
+            fallback = _DEFAULTS["page_normalization"]["target_page_size"]
+            print(f"Warning: unknown target_page_size {pn.get('target_page_size')!r} in the "
+                  f"config; using {fallback!r}. Use one of {', '.join(sorted(PAGE_SIZES))}.",
+                  file=sys.stderr)
+            size = fallback
+        pn["target_page_size"] = size
+    return cfg
+
+
 def load_config() -> dict:
     """
     Load settings from pdf_combine.yaml (see _config_path()).
@@ -174,13 +206,17 @@ def load_config() -> dict:
         with open(path, "w", encoding="utf-8") as f:
             f.write(_DEFAULT_CONFIG_YAML)
         print(f"Created default config: {path}")
-        print("Set 'input_folder' in that file, then run again.")
         return defaults
 
-    with open(path, "r", encoding="utf-8") as f:
-        loaded = yaml.safe_load(f) or {}
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            loaded = yaml.safe_load(f) or {}
+    except yaml.YAMLError as e:
+        raise ConfigError(f"Can't read the config file {path}: {e}") from None
+    if not isinstance(loaded, dict):
+        raise ConfigError(f"Can't read the config file {path}: expected 'section: value' settings.")
 
-    return _deep_merge(defaults, loaded)
+    return _normalize_config(_deep_merge(defaults, loaded))
 
 
 def save_config(cfg: dict) -> None:
@@ -189,7 +225,12 @@ def save_config(cfg: dict) -> None:
         f.write(render_config(cfg))
 
 
-_CFG = load_config()
+try:
+    _CFG = load_config()
+except ConfigError:
+    # Don't crash at import (a console window would just flash shut). The CLI
+    # and the TUI call load_config() again and report the error properly.
+    _CFG = copy.deepcopy(_DEFAULTS)
 
 # Constants derived from the YAML config. These feed the function default
 # arguments and main(); to change behaviour, edit the .yaml instead.
@@ -204,8 +245,8 @@ DEFAULT_SORT_ASCENDING = _CFG["sorting"]["sort_ascending"]
 DEFAULT_NORMALIZE_PAGE_SIZE = _CFG["page_normalization"]["normalize"]
 DEFAULT_TARGET_PAGE_SIZE = _CFG["page_normalization"]["target_page_size"]
 
-DEFAULT_SKIP_PAGES = _CFG["page_selection"]["skip_pages"]
-DEFAULT_EXPECTED_PAGES = _CFG["page_selection"]["expected_pages"]
+# (skip_pages and expected_pages have no DEFAULT_* here: combine_pdfs() leaves
+# them off unless the caller passes them; main() and the TUI read them from the YAML.)
 
 
 class PageCountMismatchError(Exception):
@@ -282,12 +323,15 @@ def combine_pdfs(
 
     # Find all PDF files in the folder (not in subfolders), except a previous
     # output file, which must not be merged into itself.
-    pdf_files = [
+    all_pdfs = [
         fn for fn in os.listdir(input_folder)
         if fn.lower().endswith('.pdf')
-        and fn.lower() != output_filename.lower()
         and os.path.isfile(os.path.join(input_folder, fn))
     ]
+    for fn in all_pdfs:
+        if fn.lower() == output_filename.lower():
+            print(f"Leaving out {fn}: same name as the output; it will be replaced")
+    pdf_files = [fn for fn in all_pdfs if fn.lower() != output_filename.lower()]
 
     if not pdf_files:
         raise ValueError(f"No PDF files found in {input_folder!r}")
@@ -318,8 +362,7 @@ def combine_pdfs(
         if on_mismatch is None:
             raise PageCountMismatchError(mismatches)
         if not on_mismatch(mismatches):
-            print("Cancelled")
-            return None
+            return None  # the caller reports the cancellation
 
     # Build the output in memory; only open the file once we know there is something to write.
     writer = PdfWriter()
@@ -328,11 +371,19 @@ def combine_pdfs(
 
     for idx, (filename, reader) in enumerate(readers.items(), start=1):
         kept = kept_page_indices(page_counts[filename], skip)
-        for i in kept:
-            page = reader.pages[i]
-            if normalize_page_size:
-                _normalize_page(page, target_w, target_h)
-            writer.add_page(page)
+        try:
+            # Build this file's pages first; add them only if the whole file works.
+            file_pages = []
+            for i in kept:
+                page = reader.pages[i]
+                if normalize_page_size:
+                    _normalize_page(page, target_w, target_h)
+                file_pages.append(page)
+            for page in file_pages:
+                writer.add_page(page)
+        except Exception as e:
+            print(f"[{idx}/{len(readers)}] ERROR reading {filename}: {e}")
+            continue
         total_pages += len(kept)
         skipped = page_counts[filename] - len(kept)
         note = f", {skipped} skipped" if skipped else ""
@@ -359,7 +410,7 @@ def _positive_int(value) -> int:
         raise ValueError(f"expected a positive whole number, got {value!r}")
     try:
         number = int(value)
-    except (TypeError, ValueError):
+    except (TypeError, ValueError, OverflowError):
         raise ValueError(f"expected a positive whole number, got {value!r}") from None
     if isinstance(value, float) and value != number:
         raise ValueError(f"expected a positive whole number, got {value!r}")
@@ -420,6 +471,15 @@ def _build_parser() -> argparse.ArgumentParser:
     return p
 
 
+def _warn_and_continue(mismatches: list[PageCountMismatch]) -> bool:
+    """--allow-mismatch: print the mismatches as warnings, then continue."""
+    print("Warning: these PDFs don't have the expected page count; combining anyway:",
+          file=sys.stderr)
+    for m in mismatches:
+        print(f"  {m.filename}: {m.page_count} pages ({m.kept_count} kept)", file=sys.stderr)
+    return True
+
+
 def main(argv: list[str] | None = None) -> int:
     """Command-line entry point. Returns the exit code (0 done, 1 error, 2 usage, 3 mismatch)."""
     args = _build_parser().parse_args(argv)
@@ -428,7 +488,11 @@ def main(argv: list[str] | None = None) -> int:
         import pdf_combine_tui  # lazy: only the interactive path needs it
         return pdf_combine_tui.run_tui()
 
-    cfg = load_config()
+    try:
+        cfg = load_config()
+    except ConfigError as e:
+        print(f"Error: {e}", file=sys.stderr)
+        return 1
     input_folder = args.folder or cfg["paths"]["input_folder"]
     if not input_folder:
         print("Error: no folder given and 'input_folder' is blank in "
@@ -466,7 +530,7 @@ def main(argv: list[str] | None = None) -> int:
             target_page_size=size,
             skip_pages=args.skip_pages if args.skip_pages is not None else cfg["page_selection"]["skip_pages"],
             expected_pages=expected,
-            on_mismatch=(lambda _m: True) if args.allow_mismatch else None,
+            on_mismatch=_warn_and_continue if args.allow_mismatch else None,
         )
     except PageCountMismatchError as e:
         print("Page-count mismatch (use --allow-mismatch to combine anyway):")

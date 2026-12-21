@@ -1,6 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: --allow-mismatch warnings, bad YAML
 
 """Tests for the pdf_combine command line: options, config fallback, exit codes."""
 
@@ -117,3 +118,20 @@ def test_cli_no_tty_never_prompts(tmp_path):
     r = run(tmp_path, timeout=10)
     assert r.returncode == 2
     assert "input_folder" in r.stdout + r.stderr
+
+
+def test_cli_allow_mismatch_prints_the_mismatches_as_warnings(tmp_path, pdfs):
+    make_pdf(pdfs / "short.pdf", 2)
+    r = run(tmp_path, str(pdfs), "--expected-pages", "3", "--allow-mismatch")
+    assert r.returncode == 0
+    assert "short.pdf: 2 pages (2 kept)" in r.stdout + r.stderr
+    assert "Warning" in r.stdout + r.stderr
+
+
+def test_cli_malformed_yaml_exits_1_with_message(tmp_path, pdfs):
+    cfg = tmp_path / "bad.yaml"
+    cfg.write_text("paths: [unclosed\n", encoding="utf-8")
+    r = run(tmp_path, str(pdfs), cfg=cfg)
+    assert r.returncode == 1
+    assert "bad.yaml" in r.stdout + r.stderr
+    assert "Traceback" not in r.stderr

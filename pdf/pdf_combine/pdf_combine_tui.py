@@ -1,6 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: show errors before the pause, escape markup in tables, overwrite row, non-empty output name
 
 """pdf_combine_tui.py -- the interactive screen for pdf_combine.
 
@@ -15,6 +16,7 @@ import os
 
 import questionary
 from rich.console import Console
+from rich.markup import escape
 from rich.table import Table
 
 import pdf_combine
@@ -103,6 +105,18 @@ def _validate_expected(text: str):
     return tr("error_expected_pages")
 
 
+def _middle_text(choice: str, text: str, folder: str) -> str:
+    """The middle part of the output name for a menu choice (folder / none / custom)."""
+    if choice == "folder":
+        return os.path.basename(os.path.normpath(folder))
+    return text if choice == "custom" else ""
+
+
+def _validate_output_name(prefix: str, middle: str, suffix: str):
+    """True, or an error message when prefix + middle + suffix would be empty (".pdf")."""
+    return True if (prefix + middle + suffix).strip() else tr("error_output_name_empty")
+
+
 def _validate_folder(text: str):
     return True if os.path.isdir(os.path.expanduser(text.strip().strip('"'))) else tr("error_folder_missing")
 
@@ -156,44 +170,66 @@ def _collect_answers(cfg: dict) -> dict:
     answers["middle_choice"], answers["middle_text"] = _prompt_middle(cfg, answers["folder"])
     of = cfg["output_filename"]
     answers["prefix"] = _ask(questionary.text(tr("prompt_prefix"), default=of["prefix"] or ""))
-    answers["suffix"] = _ask(questionary.text(tr("prompt_suffix"), default=of["suffix"] or ""))
+    middle = _middle_text(answers["middle_choice"], answers["middle_text"], answers["folder"])
+    answers["suffix"] = _ask(questionary.text(
+        tr("prompt_suffix"), default=of["suffix"] or "",
+        validate=lambda text: _validate_output_name(answers["prefix"], middle, text)))
     return answers
 
 
 # ------------------------------- display ---------------------------------
 
-def _show_summary(settings: dict) -> None:
+def _summary_table(settings: dict) -> Table:
+    """The settings summary. Every value goes through escape(): rich would
+    otherwise treat "[draft]" in a filename or path as markup and swallow it."""
     pn = settings["page_normalization"]
     ps = settings["page_selection"]
+    folder = settings["paths"]["input_folder"]
+    output_name = _output_filename(settings)
     table = Table(show_header=False, title=tr("label_summary_title"))
-    table.add_row(tr("label_folder"), settings["paths"]["input_folder"])
-    table.add_row(tr("label_skip_pages"), ps["skip_pages"] or tr("label_none"))
-    table.add_row(tr("label_expected_pages"),
-                  tr("label_none") if ps["expected_pages"] is None else str(ps["expected_pages"]))
-    table.add_row(tr("label_page_size"),
-                  pn["target_page_size"].upper() if pn["normalize"] else tr("label_not_resized"))
-    table.add_row(tr("label_output_file"), _output_filename(settings))
-    console.print(table)
+    table.add_row(escape(tr("label_folder")), escape(folder))
+    table.add_row(escape(tr("label_skip_pages")), escape(ps["skip_pages"] or tr("label_none")))
+    table.add_row(escape(tr("label_expected_pages")),
+                  escape(tr("label_none") if ps["expected_pages"] is None else str(ps["expected_pages"])))
+    table.add_row(escape(tr("label_page_size")),
+                  escape(pn["target_page_size"].upper() if pn["normalize"] else tr("label_not_resized")))
+    table.add_row(escape(tr("label_output_file")), escape(output_name))
+    if os.path.exists(os.path.join(folder, output_name)):
+        table.add_row(escape(tr("label_replaces_existing")), escape(tr("label_replaces_value")))
+    return table
 
 
-def ask_on_mismatch(mismatches: list[PageCountMismatch]) -> bool:
-    """Show the PDFs with an unexpected page count; True = continue anyway, False = cancel."""
+def _show_summary(settings: dict) -> None:
+    console.print(_summary_table(settings))
+
+
+def _mismatch_table(mismatches: list[PageCountMismatch]) -> Table:
     table = Table(title=tr("label_mismatch_title"))
     table.add_column(tr("label_col_file"))
     table.add_column(tr("label_col_pages"), justify="right")
     table.add_column(tr("label_col_kept"), justify="right")
     for m in mismatches:
-        table.add_row(m.filename, str(m.page_count), str(m.kept_count))
-    console.print(table)
-    choice = _ask(questionary.select(
+        table.add_row(escape(m.filename), str(m.page_count), str(m.kept_count))
+    return table
+
+
+def _mismatch_question(**kwargs):
+    """Continue anyway / Cancel, pointing at Cancel first. kwargs go to questionary (tests)."""
+    return questionary.select(
         tr("prompt_mismatch"),
         choices=[
             questionary.Choice(tr("menu_continue_anyway"), value=True),
             questionary.Choice(tr("menu_cancel"), value=False),
         ],
         default=False,
-    ))
-    return bool(choice)
+        **kwargs,
+    )
+
+
+def ask_on_mismatch(mismatches: list[PageCountMismatch]) -> bool:
+    """Show the PDFs with an unexpected page count; True = continue anyway, False = cancel."""
+    console.print(_mismatch_table(mismatches))
+    return bool(_ask(_mismatch_question()))
 
 
 def _page_count(path: str) -> int:
@@ -245,6 +281,12 @@ def run_tui() -> int:
         code = _run(cfg)
     except (_Aborted, KeyboardInterrupt):
         code = 1
+    except pdf_combine.ConfigError as e:
+        console.print(tr("error_config", message=str(e)), style="red", markup=False)
+    except Exception as e:
+        # Print before the Enter pause: from the desktop icon the window closes after it.
+        console.print(tr("error_unexpected", message=f"{type(e).__name__}: {e}"),
+                      style="red", markup=False)
     finally:
         try:
             input(tr("prompt_press_enter"))

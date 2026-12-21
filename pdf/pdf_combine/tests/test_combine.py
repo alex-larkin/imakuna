@@ -1,6 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: single-quoted YAML, same-name notice, per-file page errors
 
 """Tests for combine_pdfs() skip pages, mismatch handling, and config rendering."""
 
@@ -95,3 +96,46 @@ def test_render_config_round_trips():
         "ui": {"language": "eng"},
     }
     assert yaml.safe_load(render_config(cfg)) == cfg
+
+
+def test_render_config_writes_strings_single_quoted():
+    cfg = {"paths": {"input_folder": "C:\\Users\\x\\It's Scans"},
+           "output_filename": {"prefix": "a", "middle": None, "suffix": ""},
+           "sorting": {"sort_ascending": True}}
+    text = render_config(cfg)
+    assert "input_folder: 'C:\\Users\\x\\It''s Scans'" in text
+    assert "prefix: 'a'" in text
+    assert "middle: null" in text and "sort_ascending: true" in text
+    assert yaml.safe_load(text) == cfg
+
+
+def test_source_with_output_name_is_left_out_with_a_notice(tmp_path, capsys):
+    make_pdf(tmp_path / "a.pdf", 1)
+    make_pdf(tmp_path / "out.pdf", 2)
+    out = combine(tmp_path)
+    assert len(PdfReader(out).pages) == 1
+    assert "Leaving out out.pdf: same name as the output; it will be replaced" in capsys.readouterr().out
+
+
+def test_page_level_error_skips_only_that_file(tmp_path, monkeypatch, capsys):
+    import pdf_combine
+    make_pdf(tmp_path / "a.pdf", 2)
+    make_pdf(tmp_path / "b.pdf", 3)   # page widths 612, 613, 614
+    real = pdf_combine._normalize_page
+
+    def flaky(page, w, h):
+        if round(float(page.mediabox.width)) == 614:   # only b.pdf has a 614-wide page
+            raise RuntimeError("bad page")
+        real(page, w, h)
+
+    monkeypatch.setattr(pdf_combine, "_normalize_page", flaky)
+    out = combine(tmp_path, normalize_page_size=True)
+    assert len(PdfReader(out).pages) == 2     # only a.pdf; nothing of b.pdf leaked in
+    assert "ERROR reading b.pdf: bad page" in capsys.readouterr().out
+
+
+def test_cancel_does_not_print_cancelled(tmp_path, capsys):
+    make_pdf(tmp_path / "a.pdf", 4)
+    make_pdf(tmp_path / "b.pdf", 3)
+    assert combine(tmp_path, expected_pages=4, on_mismatch=lambda m: False) is None
+    assert "Cancelled" not in capsys.readouterr().out

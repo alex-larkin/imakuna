@@ -1,6 +1,7 @@
 # pdf_combine_String_ID_Translations.yaml
 # Every user-facing string in the pdf_combine interactive screen (TUI).
 #   Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin.
+#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: error, overwrite and empty-name strings
 #   Copyright © 2026 SIL Global
 #   SPDX-License-Identifier: MIT
 
@@ -81,6 +82,14 @@ strings:
     context: Summary table row label. The name of the combined PDF.
     eng: "Output file"
 
+  label_replaces_existing:
+    context: Summary table row label. Shown only when the output file already exists in the folder.
+    eng: "Replaces existing file"
+
+  label_replaces_value:
+    context: Summary table value next to the "Replaces existing file" label.
+    eng: "Yes, the old file will be overwritten"
+
   label_none:
     context: Summary table value when a setting is off or blank.
     eng: "(none)"
@@ -144,3 +153,15 @@ strings:
   prompt_press_enter:
     context: Last line, so the window stays open until the user is done reading.
     eng: "Press Enter to close"
+
+  error_output_name_empty:
+    context: Validation message when prefix, middle and suffix are all blank, so the file would be named ".pdf".
+    eng: "The output name can't be empty. Add a prefix, middle text or suffix."
+
+  error_unexpected:
+    context: Shown in red when something unexpected went wrong. {message} = the error type and reason.
+    eng: "Unexpected error: {message}"
+
+  error_config:
+    context: Shown in red when the settings file can't be read. {message} = the reason, including the file path.
+    eng: "Settings problem: {message}"

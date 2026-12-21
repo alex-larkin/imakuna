@@ -1,7 +1,7 @@
 # pdf_combine
 
 _Note: Written by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin_
-_Updated by Claude (Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: interactive screen (TUI), desktop icon, skip pages, page-count check, command-line options_
+_Updated by Claude (Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: interactive screen (TUI), desktop icon, skip pages, page-count check, command-line options; final-review fixes_
 _Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 Combine every PDF in a folder into a single PDF document.
@@ -77,7 +77,7 @@ You can get a config file two ways:
 1. **Take `pdf_combine.yaml.template` and remove the `.template` extension** and edit it, **or**
 2. **Let the script create it:** just run the script once. If `pdf_combine.yaml`
    is missing, it is auto-created from built-in defaults (with no personal
-   paths), and the script tells you to set `input_folder` and run again.
+   paths). Set `input_folder` in it, or pass a folder on the command line.
 
 ## Usage
 
@@ -91,13 +91,19 @@ C:\venvs\pdf_combine\Scripts\python.exe pdf_combine.py
 ```
 
 It asks for the folder, skip pages, expected pages, page size, and the output
-name, then combines the PDFs. Each answer starts as the value you used last
-time, and your answers are saved back into `pdf_combine.yaml`. At the end it
-waits for Enter so the window doesn't vanish. The screen's text comes from
+name, then shows a summary of your settings (including a note if the output
+file already exists and will be replaced) and asks **Yes/No** before it does
+anything. Each answer starts as the value you used last time. Your answers are
+saved back into `pdf_combine.yaml` only after you say Yes. Errors are shown on
+screen, and at the end it waits for Enter so the window doesn't vanish. The screen's text comes from
 `pdf_combine_String_ID_Translations.yaml`; set `ui.language` to pick a language.
 
 To skip the screen, pass a folder or `--no-tui`. It also never opens when
 the input isn't a real terminal (for example when another script runs it).
+
+> **Upgrading:** a script that used to run `pdf_combine.py` with no arguments
+> from a console now gets the interactive screen. Add `--no-tui` to keep the
+> old behavior.
 
 ### Desktop icon
 
@@ -136,6 +142,10 @@ Options you leave out come from `pdf_combine.yaml`. With no folder, it uses
 
 Exit codes: `0` done, `1` error, `2` usage error (including no folder given and
 `input_folder` blank), `3` page-count mismatch (nothing was written).
+
+If `--allow-mismatch` lets a run continue, the mismatched PDFs are printed as
+warnings first. A malformed `pdf_combine.yaml` is reported with its path
+(exit code `1`) instead of a traceback.
 
 The command line never asks questions. The combined PDF is written into the
 input folder, and progress is printed to the console (one line per file added,
@@ -255,8 +265,15 @@ its path.
   the same name is overwritten. On a re-run, that previous output is left out of
   the merge, so it is never merged into itself. (An older combined PDF saved
   under a *different* name is still picked up; move it out of the folder.)
-- Files that fail to read are skipped with an error message; the rest are still
-  combined. If no pages can be read at all, the script raises an error.
+- Files that fail to read, or whose pages can't be processed, are skipped
+  whole with an error message (none of their pages are added); the rest are
+  still combined. If no pages can be read at all, the script raises an error.
+- A PDF in the folder with the same name as the output file is left out (with a
+  notice) and then replaced.
+- Hand-edited values are tidied when the config loads: numbers in text settings
+  (such as `skip_pages: 1`) become text, blanks become empty text, and an
+  unknown `target_page_size` falls back to `a4` with a warning. Saved settings
+  are written with single-quoted strings, so Windows paths are safe to edit.
 - Standard page sizes are defined in points (1 pt = 1/72 inch) in the
   `PAGE_SIZES` table inside the script.
 
