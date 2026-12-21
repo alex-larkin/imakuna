@@ -1,13 +1,14 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: show errors before the pause, escape markup in tables, overwrite row, non-empty output name
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: numbered settings screen replaces the step-by-step questions
 
-"""pdf_combine_tui.py -- the interactive screen for pdf_combine.
+"""pdf_combine_tui.py -- the interactive settings screen for pdf_combine.
 
 Opened by `pdf_combine.py` when it is run from a terminal with no folder.
-Asks for each setting (defaults = the values last saved in pdf_combine.yaml),
-shows a summary, saves the answers as the new defaults, then combines.
+Shows the settings from pdf_combine.yaml as a numbered table. One keypress
+edits a setting (1-7), combines (C) or quits (Esc/Q). C saves the settings
+and combines; quitting discards unsaved edits.
 All user-facing text comes from pdf_combine_String_ID_Translations.yaml.
 """
 
@@ -15,10 +16,13 @@ import copy
 import os
 
 import questionary
+from prompt_toolkit.key_binding import KeyBindings, merge_key_bindings
+from prompt_toolkit.keys import Keys
 from rich.console import Console
 from rich.markup import escape
 from rich.table import Table
 
+import key_reader
 import pdf_combine
 from page_selection import PageCountMismatch, parse_page_ranges
 from translations import load_translations, t
@@ -29,9 +33,13 @@ _STRINGS, _FALLBACKS = load_translations(
 _LANG = "eng"
 console = Console()
 
+NUMBER_KEYS = {str(n) for n in range(1, 8)}
+TABLE_KEYS = NUMBER_KEYS | {"c", "q", "escape"}
+AFTER_RUN_KEYS = {"enter", "q", "escape"}
+
 
 class _Aborted(Exception):
-    """The user cancelled a prompt (Ctrl+C, or questionary returned None)."""
+    """The user cancelled a prompt (Esc, Ctrl+C, or questionary returned None)."""
 
 
 def tr(string_id: str, **fmt) -> str:
@@ -40,9 +48,23 @@ def tr(string_id: str, **fmt) -> str:
     return text.format(**fmt) if fmt else text
 
 
+def _esc_cancels(question):
+    """Make Esc exit a questionary question with None (= cancelled), and fast."""
+    bindings = KeyBindings()
+
+    @bindings.add(Keys.Escape, eager=True)
+    def _escape(event):
+        event.app.exit(result=None)
+
+    app = question.application
+    app.key_bindings = merge_key_bindings([app.key_bindings, bindings])
+    app.ttimeoutlen = key_reader.ESC_TIMEOUT
+    return question
+
+
 def _ask(question):
-    """Run a questionary question; a None answer means the user aborted."""
-    answer = question.ask()
+    """Run a questionary question; None (Esc or Ctrl+C) means the user aborted."""
+    answer = _esc_cancels(question).ask()
     if answer is None:
         raise _Aborted()
     return answer
@@ -50,40 +72,115 @@ def _ask(question):
 
 # ----------------------------- pure helpers ------------------------------
 
-def settings_from_answers(cfg: dict, answers: dict) -> dict:
-    """Return a copy of cfg with the TUI answers merged in (cfg is not changed).
+def action_for_key(key: str) -> tuple[str, int | None]:
+    """What a key does on the settings screen: (action, setting number or None)."""
+    if key in NUMBER_KEYS:
+        return ("edit", int(key))
+    if key == "c":
+        return ("combine", None)
+    if key in ("q", "escape"):
+        return ("quit", None)
+    return ("ignore", None)
 
-    answers keys: folder, skip_pages, expected_pages ("" or a number string),
-    normalize, page_size (ignored when not normalizing), middle_choice
-    ("folder" | "none" | "custom"), middle_text, prefix, suffix.
+
+def _output_name(settings: dict) -> str:
+    of = settings["output_filename"]
+    return pdf_combine.output_filename(
+        settings["paths"]["input_folder"], of["prefix"], of["middle"], of["suffix"])
+
+
+def _output_exists(settings: dict) -> bool:
+    return os.path.exists(os.path.join(settings["paths"]["input_folder"], _output_name(settings)))
+
+
+def _if_exists_label(choice: str) -> str:
+    return {
+        "ask": tr("menu_if_exists_ask"),
+        "overwrite": tr("menu_if_exists_overwrite"),
+        "new-name": tr("menu_if_exists_new_name"),
+    }[choice]
+
+
+def _precheck_message(string_id: str) -> str:
+    """The text for an ID returned by combine_precheck()."""
+    if string_id == "error_folder_missing":
+        return tr("error_folder_missing")
+    return tr("error_output_name_empty")
+
+
+def table_rows(settings: dict) -> list[tuple[str, str, str]]:
+    """The seven (number, label, value) rows of the settings table (plain text, not markup)."""
+    ps = settings["page_selection"]
+    pn = settings["page_normalization"]
+    if_exists = settings["output_filename"]["if_exists"]
+    size = (tr("label_size_resized", size=pn["target_page_size"].upper())
+            if pn["normalize"] else tr("label_not_resized"))
+    exists_value = _if_exists_label(if_exists)
+    if _output_exists(settings):
+        exists_value += "   " + tr("label_exists_marker")
+    return [
+        ("1", tr("label_folder"), settings["paths"]["input_folder"]),
+        ("2", tr("label_skip_pages"), ps["skip_pages"] or tr("label_none")),
+        ("3", tr("label_expected_pages"),
+         tr("label_none") if ps["expected_pages"] is None else str(ps["expected_pages"])),
+        ("4", tr("label_page_size"), size),
+        ("5", tr("label_output_name"), _output_name(settings)),
+        ("6", tr("label_if_exists"), exists_value),
+        ("7", tr("label_sort_order"),
+         tr("menu_sort_asc") if settings["sorting"]["sort_ascending"] else tr("menu_sort_desc")),
+    ]
+
+
+def apply_edit(settings: dict, number: int, answer) -> dict:
+    """Return a copy of settings with one setting changed (settings is not changed).
+
+    Answer shapes: 1 folder str; 2 skip str; 3 expected str ("" = none); 4 "none"
+    or a size key; 5 dict(prefix, middle_choice, middle_text, suffix); 6 one of
+    IF_EXISTS_CHOICES; 7 bool (sort ascending).
     """
-    out = copy.deepcopy(cfg)
-    out["paths"]["input_folder"] = answers["folder"]
-    out["page_selection"]["skip_pages"] = answers["skip_pages"].strip()
-    expected = str(answers["expected_pages"]).strip()
-    out["page_selection"]["expected_pages"] = int(expected) if expected else None
-    out["page_normalization"]["normalize"] = answers["normalize"]
-    if answers["normalize"] and answers.get("page_size"):
-        out["page_normalization"]["target_page_size"] = answers["page_size"]
-    choice = answers["middle_choice"]
-    if choice == "folder":
-        middle = None
-    elif choice == "custom":
-        middle = answers["middle_text"]
+    out = copy.deepcopy(settings)
+    if number == 1:
+        out["paths"]["input_folder"] = answer
+    elif number == 2:
+        out["page_selection"]["skip_pages"] = answer.strip()
+    elif number == 3:
+        text = str(answer).strip()
+        out["page_selection"]["expected_pages"] = int(text) if text else None
+    elif number == 4:
+        if answer == "none":
+            out["page_normalization"]["normalize"] = False
+        else:
+            out["page_normalization"]["normalize"] = True
+            out["page_normalization"]["target_page_size"] = answer
+    elif number == 5:
+        choice = answer["middle_choice"]
+        middle = None if choice == "folder" else (answer["middle_text"] if choice == "custom" else "")
+        out["output_filename"].update(prefix=answer["prefix"], middle=middle, suffix=answer["suffix"])
+    elif number == 6:
+        out["output_filename"]["if_exists"] = answer
+    elif number == 7:
+        out["sorting"]["sort_ascending"] = bool(answer)
     else:
-        middle = ""
-    out["output_filename"]["middle"] = middle
-    out["output_filename"]["prefix"] = answers["prefix"]
-    out["output_filename"]["suffix"] = answers["suffix"]
+        raise ValueError(f"no setting number {number}")
     return out
 
 
-def _output_filename(settings: dict) -> str:
-    of = settings["output_filename"]
-    middle = of["middle"]
-    if middle is None:
-        middle = os.path.basename(os.path.normpath(settings["paths"]["input_folder"]))
-    return f"{of['prefix']}{middle}{of['suffix']}.pdf"
+def combine_precheck(settings: dict) -> str | None:
+    """A string ID when combining can't start, else None."""
+    folder = settings["paths"]["input_folder"].strip()
+    if not folder or not os.path.isdir(folder):
+        return "error_folder_missing"
+    if not _output_name(settings)[:-len(".pdf")].strip():
+        return "error_output_name_empty"
+    return None
+
+
+def resolve_if_exists(settings: dict) -> str:
+    """"overwrite", "new-name", or "ask" (only when the setting is ask AND the output exists)."""
+    choice = settings["output_filename"]["if_exists"]
+    if choice == "ask":
+        return "ask" if _output_exists(settings) else "overwrite"
+    return choice
 
 
 # ------------------------------ validators -------------------------------
@@ -123,84 +220,108 @@ def _validate_folder(text: str):
 
 # ------------------------------- prompts ---------------------------------
 
-def _prompt_folder(cfg: dict) -> str:
-    default = cfg["paths"]["input_folder"]
-    answer = _ask(questionary.path(
-        tr("prompt_folder"), default=default, only_directories=True, validate=_validate_folder))
-    return os.path.expanduser(answer.strip().strip('"'))
+def _select(prompt: str, choices: list, default):
+    return _ask(questionary.select(prompt, choices=choices, default=default))
 
 
-def _prompt_middle(cfg: dict, folder: str) -> tuple[str, str]:
-    current = cfg["output_filename"]["middle"]
+def _edit_output_name(settings: dict) -> dict:
+    of = settings["output_filename"]
+    folder = settings["paths"]["input_folder"]
     folder_name = os.path.basename(os.path.normpath(folder))
-    default = "folder" if current is None else ("none" if current == "" else "custom")
-    choice = _ask(questionary.select(
-        tr("prompt_middle"),
-        choices=[
-            questionary.Choice(tr("menu_middle_folder", name=folder_name), value="folder"),
-            questionary.Choice(tr("menu_middle_none"), value="none"),
-            questionary.Choice(tr("menu_middle_custom"), value="custom"),
-        ],
-        default=default,
-    ))
+    current = of["middle"]
+    prefix = _ask(questionary.text(tr("prompt_prefix"), default=of["prefix"] or ""))
+    choice = _select(tr("prompt_middle"), [
+        questionary.Choice(tr("menu_middle_folder", name=folder_name), value="folder"),
+        questionary.Choice(tr("menu_middle_none"), value="none"),
+        questionary.Choice(tr("menu_middle_custom"), value="custom"),
+    ], "folder" if current is None else ("none" if current == "" else "custom"))
     text = ""
     if choice == "custom":
         text = _ask(questionary.text(
             tr("prompt_middle_text"), default=current if isinstance(current, str) else ""))
-    return choice, text
-
-
-def _collect_answers(cfg: dict) -> dict:
-    """Ask every question in order and return the raw answers."""
-    answers = {"folder": _prompt_folder(cfg)}
-    ps = cfg["page_selection"]
-    answers["skip_pages"] = _ask(questionary.text(
-        tr("prompt_skip_pages"), default=ps["skip_pages"] or "", validate=_validate_skip))
-    answers["expected_pages"] = _ask(questionary.text(
-        tr("prompt_expected_pages"),
-        default="" if ps["expected_pages"] is None else str(ps["expected_pages"]),
-        validate=_validate_expected))
-    pn = cfg["page_normalization"]
-    answers["normalize"] = _ask(questionary.confirm(tr("confirm_normalize"), default=bool(pn["normalize"])))
-    answers["page_size"] = None
-    if answers["normalize"]:
-        answers["page_size"] = _ask(questionary.select(
-            tr("prompt_page_size"), choices=sorted(pdf_combine.PAGE_SIZES),
-            default=str(pn["target_page_size"]).lower()))
-    answers["middle_choice"], answers["middle_text"] = _prompt_middle(cfg, answers["folder"])
-    of = cfg["output_filename"]
-    answers["prefix"] = _ask(questionary.text(tr("prompt_prefix"), default=of["prefix"] or ""))
-    middle = _middle_text(answers["middle_choice"], answers["middle_text"], answers["folder"])
-    answers["suffix"] = _ask(questionary.text(
+    middle = _middle_text(choice, text, folder)
+    suffix = _ask(questionary.text(
         tr("prompt_suffix"), default=of["suffix"] or "",
-        validate=lambda text: _validate_output_name(answers["prefix"], middle, text)))
-    return answers
+        validate=lambda s: _validate_output_name(prefix, middle, s)))
+    return apply_edit(settings, 5, {"prefix": prefix, "middle_choice": choice,
+                                    "middle_text": text, "suffix": suffix})
+
+
+def _edit(settings: dict, number: int) -> dict:
+    """Ask for one setting (current value as the default). Esc/Ctrl+C = unchanged."""
+    ps, pn = settings["page_selection"], settings["page_normalization"]
+    try:
+        if number == 1:
+            answer = _ask(questionary.path(
+                tr("prompt_folder"), default=settings["paths"]["input_folder"],
+                only_directories=True, validate=_validate_folder))
+            return apply_edit(settings, 1, os.path.expanduser(answer.strip().strip('"')))
+        if number == 2:
+            return apply_edit(settings, 2, _ask(questionary.text(
+                tr("prompt_skip_pages"), default=ps["skip_pages"] or "", validate=_validate_skip)))
+        if number == 3:
+            return apply_edit(settings, 3, _ask(questionary.text(
+                tr("prompt_expected_pages"),
+                default="" if ps["expected_pages"] is None else str(ps["expected_pages"]),
+                validate=_validate_expected)))
+        if number == 4:
+            choices = [questionary.Choice(tr("label_not_resized"), value="none")]
+            choices += [questionary.Choice(size.upper(), value=size) for size in pdf_combine.PAGE_SIZES]
+            default = pn["target_page_size"] if pn["normalize"] else "none"
+            return apply_edit(settings, 4, _select(tr("prompt_page_size"), choices, default))
+        if number == 5:
+            return _edit_output_name(settings)
+        if number == 6:
+            choices = [questionary.Choice(_if_exists_label(c), value=c)
+                       for c in pdf_combine.IF_EXISTS_CHOICES]
+            return apply_edit(settings, 6, _select(
+                tr("prompt_if_exists"), choices, settings["output_filename"]["if_exists"]))
+        choices = [questionary.Choice(tr("menu_sort_asc"), value=True),
+                   questionary.Choice(tr("menu_sort_desc"), value=False)]
+        return apply_edit(settings, 7, _select(
+            tr("prompt_sort_order"), choices, bool(settings["sorting"]["sort_ascending"])))
+    except (_Aborted, KeyboardInterrupt):
+        return settings
+
+
+def _ask_existing(settings: dict) -> str | None:
+    """The output exists: "overwrite", "new-name", or None (back to the table)."""
+    folder = settings["paths"]["input_folder"]
+    free_name = os.path.basename(pdf_combine.free_output_path(folder, _output_name(settings)))
+    try:
+        choices = [
+            questionary.Choice(tr("menu_overwrite"), value="overwrite"),
+            questionary.Choice(tr("menu_save_as", name=free_name), value="new-name"),
+            questionary.Choice(tr("menu_back"), value=None),
+        ]
+        # Point at Back first, so a stray Enter never overwrites anything.
+        return _ask(questionary.select(
+            tr("prompt_existing", name=_output_name(settings)), choices=choices, default=choices[2]))
+    except (_Aborted, KeyboardInterrupt):
+        return None
 
 
 # ------------------------------- display ---------------------------------
 
-def _summary_table(settings: dict) -> Table:
-    """The settings summary. Every value goes through escape(): rich would
-    otherwise treat "[draft]" in a filename or path as markup and swallow it."""
-    pn = settings["page_normalization"]
-    ps = settings["page_selection"]
-    folder = settings["paths"]["input_folder"]
-    output_name = _output_filename(settings)
-    table = Table(show_header=False, title=tr("label_summary_title"))
-    table.add_row(escape(tr("label_folder")), escape(folder))
-    table.add_row(escape(tr("label_skip_pages")), escape(ps["skip_pages"] or tr("label_none")))
-    table.add_row(escape(tr("label_expected_pages")),
-                  escape(tr("label_none") if ps["expected_pages"] is None else str(ps["expected_pages"])))
-    table.add_row(escape(tr("label_page_size")),
-                  escape(pn["target_page_size"].upper() if pn["normalize"] else tr("label_not_resized")))
-    table.add_row(escape(tr("label_output_file")), escape(output_name))
-    if os.path.exists(os.path.join(folder, output_name)):
-        table.add_row(escape(tr("label_replaces_existing")), escape(tr("label_replaces_value")))
+def _settings_table(settings: dict) -> Table:
+    """Every value goes through escape(): rich would otherwise treat "[draft]" in a
+    filename or path as markup and swallow it."""
+    table = Table(show_header=False, box=None, padding=(0, 2))
+    for number, label, value in table_rows(settings):
+        table.add_row(escape(number), escape(label), escape(value))
     return table
 
 
-def _show_summary(settings: dict) -> None:
-    console.print(_summary_table(settings))
+def _draw(settings: dict, error_id: str | None = None) -> None:
+    console.clear()
+    console.print(tr("label_screen_title"), style="bold", markup=False)
+    console.print()
+    console.print(_settings_table(settings))
+    console.print()
+    if error_id:
+        console.print(_precheck_message(error_id), style="red", markup=False)
+        console.print()
+    console.print(tr("hint_table"), markup=False)
 
 
 def _mismatch_table(mismatches: list[PageCountMismatch]) -> Table:
@@ -239,15 +360,11 @@ def _page_count(path: str) -> int:
 
 # ------------------------------- main flow -------------------------------
 
-def _run(cfg: dict) -> int:
-    answers = _collect_answers(cfg)
-    settings = settings_from_answers(cfg, answers)
-    _show_summary(settings)
-    if not _ask(questionary.confirm(tr("confirm_run"), default=True)):
-        return 0
-
+def _combine(settings: dict, if_exists: str) -> None:
+    """Save the settings, combine, and print the outcome."""
     pdf_combine.save_config(settings)
     of, pn, ps = settings["output_filename"], settings["page_normalization"], settings["page_selection"]
+    console.print()
     try:
         output = pdf_combine.combine_pdfs(
             input_folder=settings["paths"]["input_folder"],
@@ -260,27 +377,57 @@ def _run(cfg: dict) -> int:
             skip_pages=ps["skip_pages"],
             expected_pages=ps["expected_pages"],
             on_mismatch=ask_on_mismatch,
+            if_exists=if_exists,
         )
+    except _Aborted:
+        output = None  # Esc or Ctrl+C at the mismatch question = cancel
     except (ValueError, OSError) as e:
         console.print(tr("error_combine_failed", message=str(e)), style="red", markup=False)
-        return 1
+        return
     if output is None:
         console.print(tr("result_cancelled"), markup=False)
-        return 0
-    console.print(tr("result_done", path=output, pages=_page_count(output)), style="green", markup=False)
-    return 0
+    else:
+        console.print(tr("result_done", path=output, pages=_page_count(output)),
+                      style="green", markup=False)
+
+
+def _loop(settings: dict) -> int:
+    """The screen loop. Returns 0 when the user quits."""
+    error_id = None
+    while True:
+        _draw(settings, error_id)
+        error_id = None
+        action, number = action_for_key(key_reader.read_key(TABLE_KEYS))
+        if action == "quit":
+            return 0
+        if action == "edit":
+            settings = _edit(settings, number)
+        elif action == "combine":
+            error_id = combine_precheck(settings)
+            if error_id:
+                continue
+            if_exists = resolve_if_exists(settings)
+            if if_exists == "ask":
+                if_exists = _ask_existing(settings)
+                if if_exists is None:
+                    continue
+            _combine(settings, if_exists)
+            console.print()
+            console.print(tr("hint_after_run"), markup=False)
+            if key_reader.read_key(AFTER_RUN_KEYS) != "enter":
+                return 0
 
 
 def run_tui() -> int:
-    """Run the interactive screen. Returns the exit code (0 done/cancelled, 1 error/aborted)."""
+    """Run the settings screen. Returns the exit code (0 = quit normally, 1 = error)."""
     global _LANG
-    code = 1
+    code, pause = 1, True
     try:
         cfg = pdf_combine.load_config()
         _LANG = str(cfg.get("ui", {}).get("language") or "eng")
-        code = _run(cfg)
-    except (_Aborted, KeyboardInterrupt):
-        code = 1
+        code, pause = _loop(cfg), False
+    except KeyboardInterrupt:
+        code, pause = 0, False
     except pdf_combine.ConfigError as e:
         console.print(tr("error_config", message=str(e)), style="red", markup=False)
     except Exception as e:
@@ -288,8 +435,9 @@ def run_tui() -> int:
         console.print(tr("error_unexpected", message=f"{type(e).__name__}: {e}"),
                       style="red", markup=False)
     finally:
-        try:
-            input(tr("prompt_press_enter"))
-        except (EOFError, KeyboardInterrupt):
-            pass
+        if pause:
+            try:
+                input(tr("prompt_press_enter"))
+            except (EOFError, KeyboardInterrupt):
+                pass
     return code

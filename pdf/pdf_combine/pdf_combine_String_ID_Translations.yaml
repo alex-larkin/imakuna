@@ -2,6 +2,7 @@
 # Every user-facing string in the pdf_combine interactive screen (TUI).
 #   Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin.
 #   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: error, overwrite and empty-name strings
+#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: settings screen strings
 #   Copyright © 2026 SIL Global
 #   SPDX-License-Identifier: MIT
 
@@ -21,10 +22,6 @@ strings:
   prompt_expected_pages:
     context: Question. Optional page count every PDF should have.
     eng: "Expected pages per PDF (blank = don't check):"
-
-  confirm_normalize:
-    context: Yes/no question. Rescale all pages to one paper size.
-    eng: "Resize all pages to one paper size?"
 
   prompt_page_size:
     context: Question. Which paper size to rescale to.
@@ -58,49 +55,29 @@ strings:
     context: Question. Text at the end of the output filename, before .pdf.
     eng: "Filename suffix (blank = none):"
 
-  label_summary_title:
-    context: Title of the table that summarizes all settings before running.
-    eng: "Settings"
-
   label_folder:
-    context: Summary table row label.
+    context: Settings table row label.
     eng: "Folder"
 
   label_skip_pages:
-    context: Summary table row label.
+    context: Settings table row label.
     eng: "Skip pages"
 
   label_expected_pages:
-    context: Summary table row label.
+    context: Settings table row label.
     eng: "Expected pages"
 
   label_page_size:
-    context: Summary table row label.
-    eng: "Paper size"
-
-  label_output_file:
-    context: Summary table row label. The name of the combined PDF.
-    eng: "Output file"
-
-  label_replaces_existing:
-    context: Summary table row label. Shown only when the output file already exists in the folder.
-    eng: "Replaces existing file"
-
-  label_replaces_value:
-    context: Summary table value next to the "Replaces existing file" label.
-    eng: "Yes, the old file will be overwritten"
+    context: Settings table row label.
+    eng: "Page size"
 
   label_none:
-    context: Summary table value when a setting is off or blank.
+    context: Settings table value when a setting is off or blank.
     eng: "(none)"
 
   label_not_resized:
-    context: Summary table value for paper size when pages are not resized.
+    context: Settings table value for paper size when pages are not resized.
     eng: "(pages keep their own size)"
-
-  confirm_run:
-    context: Yes/no question after the summary. Yes = save the settings and combine.
-    eng: "Combine the PDFs with these settings?"
 
   label_mismatch_title:
     context: Title of the table of PDFs whose page count is not the expected one.
@@ -165,3 +142,79 @@ strings:
   error_config:
     context: Shown in red when the settings file can't be read. {message} = the reason, including the file path.
     eng: "Settings problem: {message}"
+
+  label_screen_title:
+    context: Title line at the top of the settings screen.
+    eng: "PDF Combine: settings"
+
+  label_output_name:
+    context: Settings table row label. The name of the combined PDF.
+    eng: "Output name"
+
+  label_if_exists:
+    context: Settings table row label. What to do when the output file already exists.
+    eng: "If output exists"
+
+  label_sort_order:
+    context: Settings table row label. Order of the PDFs in the combined file.
+    eng: "Sort order"
+
+  label_size_resized:
+    context: Settings table value for page size when pages are resized. {size} = upper-case size name, e.g. A4.
+    eng: "{size} (resize every page)"
+
+  label_exists_marker:
+    context: Marker added to the "If output exists" row while the output file is already in the folder.
+    eng: "<- file exists now"
+
+  prompt_if_exists:
+    context: Question. What to do when the output file already exists.
+    eng: "If the output file already exists:"
+
+  menu_if_exists_ask:
+    context: Menu choice and table value. Ask every time the output file exists.
+    eng: "Ask each time"
+
+  menu_if_exists_overwrite:
+    context: Menu choice and table value. Replace the existing output file.
+    eng: "Overwrite"
+
+  menu_if_exists_new_name:
+    context: Menu choice and table value. Save under a new name like "file (2).pdf".
+    eng: "New name"
+
+  prompt_sort_order:
+    context: Question. Order of the PDFs in the combined file.
+    eng: "Sort the PDFs by filename:"
+
+  menu_sort_asc:
+    context: Menu choice and table value. Sort A to Z.
+    eng: "A-Z"
+
+  menu_sort_desc:
+    context: Menu choice and table value. Sort Z to A.
+    eng: "Z-A"
+
+  prompt_existing:
+    context: Question when the output file already exists. {name} = its filename.
+    eng: "{name} already exists. What now?"
+
+  menu_overwrite:
+    context: Menu choice. Replace the existing output file.
+    eng: "Overwrite it"
+
+  menu_save_as:
+    context: Menu choice. Save under a free name. {name} = that filename.
+    eng: "Save as {name}"
+
+  menu_back:
+    context: Menu choice. Go back to the settings screen without combining.
+    eng: "Back"
+
+  hint_table:
+    context: Key hint under the settings table.
+    eng: "[1-7] change   [C] combine   [Esc/Q] quit"
+
+  hint_after_run:
+    context: Key hint after a run.
+    eng: "Enter = back to settings   Esc/Q = quit"

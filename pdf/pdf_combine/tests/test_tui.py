@@ -1,6 +1,6 @@
-# Tests for the pdf_combine TUI's pure parts
+# Tests for the pdf_combine settings screen (pure parts, and the loop with a fake key reader)
 #   Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
-#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: markup escaping, error display, cancel default, name validation, overwrite row
+#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: rewritten for the numbered settings screen
 #   Copyright © 2026 SIL Global
 #   SPDX-License-Identifier: MIT
 
@@ -8,17 +8,21 @@ import io
 import os
 import re
 
+import pytest
 import yaml
+from rich.console import Console
 
+import key_reader
+import pdf_combine
 import pdf_combine_tui as tui
 
 TOOL_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 
 
-def _cfg():
+def _cfg(folder=""):
     return {
-        "paths": {"input_folder": ""},
-        "output_filename": {"prefix": "", "middle": "", "suffix": ""},
+        "paths": {"input_folder": folder},
+        "output_filename": {"prefix": "", "middle": "out", "suffix": "", "if_exists": "ask"},
         "sorting": {"sort_ascending": True},
         "page_normalization": {"normalize": True, "target_page_size": "a4"},
         "page_selection": {"skip_pages": "", "expected_pages": None},
@@ -26,100 +30,75 @@ def _cfg():
     }
 
 
-def _answers(**over):
-    a = {
-        "folder": "C:/some/folder", "skip_pages": "1, 3-5", "expected_pages": "",
-        "normalize": True, "page_size": "letter",
-        "middle_choice": "none", "middle_text": "",
-        "prefix": "p_", "suffix": "_s",
-    }
-    a.update(over)
-    return a
+# ------------------------------ pure functions ------------------------------
+
+def test_action_for_key():
+    assert tui.action_for_key("3") == ("edit", 3)
+    assert tui.action_for_key("7") == ("edit", 7)
+    assert tui.action_for_key("8") == ("ignore", None)
+    assert tui.action_for_key("c") == ("combine", None)
+    assert tui.action_for_key("q") == ("quit", None)
+    assert tui.action_for_key("escape") == ("quit", None)
+    assert tui.action_for_key("x") == ("ignore", None)
 
 
-def test_sets_skip_pages_and_other_fields():
-    out = tui.settings_from_answers(_cfg(), _answers())
-    assert out["page_selection"]["skip_pages"] == "1, 3-5"
-    assert out["paths"]["input_folder"] == "C:/some/folder"
-    assert out["page_normalization"] == {"normalize": True, "target_page_size": "letter"}
-    assert out["output_filename"] == {"prefix": "p_", "middle": "", "suffix": "_s"}
+def test_apply_edit_each_setting():
+    cfg = _cfg("C:/some/folder")
+    before = copy_of(cfg)
+    assert tui.apply_edit(cfg, 1, "C:/other")["paths"]["input_folder"] == "C:/other"
+    assert tui.apply_edit(cfg, 2, " 1, 3-5 ")["page_selection"]["skip_pages"] == "1, 3-5"
+    assert tui.apply_edit(cfg, 3, "")["page_selection"]["expected_pages"] is None
+    assert tui.apply_edit(cfg, 3, "4")["page_selection"]["expected_pages"] == 4
+    off = tui.apply_edit(cfg, 4, "none")["page_normalization"]
+    assert off == {"normalize": False, "target_page_size": "a4"}
+    on = tui.apply_edit(tui.apply_edit(cfg, 4, "none"), 4, "a5")["page_normalization"]
+    assert on == {"normalize": True, "target_page_size": "a5"}
+    of = tui.apply_edit(cfg, 5, {"prefix": "p_", "middle_choice": "folder", "middle_text": "x", "suffix": "_s"})
+    assert of["output_filename"] == {"prefix": "p_", "middle": None, "suffix": "_s", "if_exists": "ask"}
+    of = tui.apply_edit(cfg, 5, {"prefix": "", "middle_choice": "none", "middle_text": "x", "suffix": ""})
+    assert of["output_filename"]["middle"] == ""
+    of = tui.apply_edit(cfg, 5, {"prefix": "", "middle_choice": "custom", "middle_text": "Mid", "suffix": ""})
+    assert of["output_filename"]["middle"] == "Mid"
+    assert tui.apply_edit(cfg, 6, "new-name")["output_filename"]["if_exists"] == "new-name"
+    assert tui.apply_edit(cfg, 7, False)["sorting"]["sort_ascending"] is False
+    assert cfg == before, "apply_edit must not change its input"
 
 
-def test_does_not_mutate_input_and_keeps_other_keys():
-    cfg = _cfg()
-    out = tui.settings_from_answers(cfg, _answers())
-    assert cfg["page_selection"]["skip_pages"] == ""
-    assert out["sorting"] == {"sort_ascending": True}
-    assert out["ui"] == {"language": "eng"}
+def copy_of(cfg):
+    import copy
+    return copy.deepcopy(cfg)
 
 
-def test_expected_pages_blank_is_none_and_number_is_int():
-    assert tui.settings_from_answers(_cfg(), _answers(expected_pages=""))["page_selection"]["expected_pages"] is None
-    assert tui.settings_from_answers(_cfg(), _answers(expected_pages="  "))["page_selection"]["expected_pages"] is None
-    assert tui.settings_from_answers(_cfg(), _answers(expected_pages="4"))["page_selection"]["expected_pages"] == 4
-
-
-def test_middle_choices():
-    assert tui.settings_from_answers(_cfg(), _answers(middle_choice="folder"))["output_filename"]["middle"] is None
-    assert tui.settings_from_answers(_cfg(), _answers(middle_choice="none"))["output_filename"]["middle"] == ""
-    out = tui.settings_from_answers(_cfg(), _answers(middle_choice="custom", middle_text="Report"))
-    assert out["output_filename"]["middle"] == "Report"
-
-
-def test_not_normalizing_keeps_previous_page_size():
-    out = tui.settings_from_answers(_cfg(), _answers(normalize=False, page_size=None))
-    assert out["page_normalization"] == {"normalize": False, "target_page_size": "a4"}
-
-
-def test_every_string_id_used_exists():
-    with open(os.path.join(TOOL_DIR, "pdf_combine_tui.py"), encoding="utf-8") as f:
-        source = f.read()
-    ids = set(re.findall(r"""\btr\(\s*["']([a-z_0-9]+)["']""", source))
-    assert ids, "found no tr('...') calls"
-    with open(os.path.join(TOOL_DIR, "pdf_combine_String_ID_Translations.yaml"), encoding="utf-8") as f:
-        strings = yaml.safe_load(f)["strings"]
-    missing = sorted(i for i in ids if i not in strings or "eng" not in strings[i])
-    assert not missing, f"string IDs missing from the translations file: {missing}"
-
-
-def _render(renderable):
-    from rich.console import Console
-    buf = io.StringIO()
-    Console(file=buf, width=120, force_terminal=False).print(renderable)
-    return buf.getvalue()
-
-
-def test_bracketed_filename_survives_in_mismatch_table():
-    from page_selection import PageCountMismatch
-    text = _render(tui._mismatch_table([PageCountMismatch("scan [draft].pdf", 3, 2)]))
-    assert "scan [draft].pdf" in text
-
-
-def test_bracketed_values_survive_in_summary(tmp_path):
-    cfg = _cfg()
-    cfg["paths"]["input_folder"] = str(tmp_path / "in [x]")
-    cfg["output_filename"]["prefix"] = "[a]"
-    text = _render(tui._summary_table(cfg))
-    assert "in [x]" in text and "[a].pdf" in text
-
-
-def test_summary_warns_when_output_exists(tmp_path):
-    cfg = _cfg()
-    cfg["paths"]["input_folder"] = str(tmp_path)
-    cfg["output_filename"]["middle"] = "out"
-    assert tui.tr("label_replaces_existing") not in _render(tui._summary_table(cfg))
+def test_table_rows_marks_existing_output(tmp_path):
+    cfg = _cfg(str(tmp_path))
+    rows = tui.table_rows(cfg)
+    assert [r[0] for r in rows] == ["1", "2", "3", "4", "5", "6", "7"]
+    assert rows[4][2] == "out.pdf"
+    assert rows[3][2].startswith("A4")
+    assert tui.tr("label_exists_marker") not in rows[5][2]
     (tmp_path / "out.pdf").write_bytes(b"x")
-    assert tui.tr("label_replaces_existing") in _render(tui._summary_table(cfg))
+    assert tui.tr("label_exists_marker") in tui.table_rows(cfg)[5][2]
+    cfg["page_normalization"]["normalize"] = False
+    assert tui.table_rows(cfg)[3][2] == tui.tr("label_not_resized")
 
 
-def test_mismatch_question_defaults_to_cancel():
-    from prompt_toolkit.input import create_pipe_input
-    from prompt_toolkit.output import DummyOutput
-    from questionary.prompts.common import InquirerControl
-    with create_pipe_input() as inp:
-        q = tui._mismatch_question(input=inp, output=DummyOutput())
-        controls = [c for c in q.application.layout.find_all_controls() if isinstance(c, InquirerControl)]
-        assert [c.get_pointed_at().value for c in controls] == [False]
+def test_combine_precheck(tmp_path):
+    assert tui.combine_precheck(_cfg("")) == "error_folder_missing"
+    assert tui.combine_precheck(_cfg(str(tmp_path / "missing"))) == "error_folder_missing"
+    empty = _cfg(str(tmp_path))
+    empty["output_filename"]["middle"] = ""
+    assert tui.combine_precheck(empty) == "error_output_name_empty"
+    assert tui.combine_precheck(_cfg(str(tmp_path))) is None
+
+
+def test_resolve_if_exists(tmp_path):
+    cfg = _cfg(str(tmp_path))
+    assert tui.resolve_if_exists(cfg) == "overwrite"
+    (tmp_path / "out.pdf").write_bytes(b"x")
+    assert tui.resolve_if_exists(cfg) == "ask"
+    for choice in ("overwrite", "new-name"):
+        cfg["output_filename"]["if_exists"] = choice
+        assert tui.resolve_if_exists(cfg) == choice
 
 
 def test_output_name_validation():
@@ -134,8 +113,183 @@ def test_middle_text_resolution():
     assert tui._middle_text("custom", "Mid", "C:/a/Reports") == "Mid"
 
 
+# ------------------------------ strings ------------------------------
+
+_ID_LITERAL = re.compile(r"""["']((?:prompt|menu|label|error|result|hint|confirm)_[a-z0-9_]+)["']""")
+
+
+def _source():
+    with open(os.path.join(TOOL_DIR, "pdf_combine_tui.py"), encoding="utf-8") as f:
+        return f.read()
+
+
+def _strings():
+    with open(os.path.join(TOOL_DIR, "pdf_combine_String_ID_Translations.yaml"), encoding="utf-8") as f:
+        return yaml.safe_load(f)["strings"]
+
+
+def test_every_string_id_used_exists():
+    ids = set(_ID_LITERAL.findall(_source()))
+    assert ids, "found no string IDs"
+    strings = _strings()
+    missing = sorted(i for i in ids if i not in strings or "eng" not in strings[i])
+    assert not missing, f"string IDs missing from the translations file: {missing}"
+
+
+def test_no_unused_string_ids():
+    used = set(_ID_LITERAL.findall(_source()))
+    unused = sorted(set(_strings()) - used)
+    assert not unused, f"string IDs in the translations file that the TUI never uses: {unused}"
+
+
+def test_tr_calls_use_literal_ids():
+    bad = re.findall(r"(?<!def )\btr\(\s*(?![\"'])", _source())
+    assert not bad, "tr() must be called with a literal string ID"
+
+
+# ------------------------------ display ------------------------------
+
+def _render(renderable):
+    buf = io.StringIO()
+    Console(file=buf, width=120, force_terminal=False).print(renderable)
+    return buf.getvalue()
+
+
+def test_bracketed_filename_survives_in_mismatch_table():
+    from page_selection import PageCountMismatch
+    text = _render(tui._mismatch_table([PageCountMismatch("scan [draft].pdf", 3, 2)]))
+    assert "scan [draft].pdf" in text
+
+
+def test_bracketed_values_survive_in_settings_table(tmp_path):
+    cfg = _cfg("in [x]")
+    cfg["output_filename"]["prefix"] = "[a]"
+    text = _render(tui._settings_table(cfg))
+    assert "in [x]" in text and "[a]out.pdf" in text
+
+
+def test_mismatch_question_defaults_to_cancel():
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+    from questionary.prompts.common import InquirerControl
+    with create_pipe_input() as inp:
+        q = tui._mismatch_question(input=inp, output=DummyOutput())
+        controls = [c for c in q.application.layout.find_all_controls() if isinstance(c, InquirerControl)]
+        assert [c.get_pointed_at().value for c in controls] == [False]
+
+
+def test_escape_cancels_a_question():
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+    with create_pipe_input() as inp:
+        q = tui._esc_cancels(tui._mismatch_question(input=inp, output=DummyOutput()))
+        inp.send_text("\x1b")
+        assert q.unsafe_ask() is None
+
+
+# ------------------------------ the loop ------------------------------
+
+@pytest.fixture
+def screen(tmp_path, monkeypatch):
+    """A saved config pointing at a real folder, a captured console, and a fake key reader."""
+    folder = tmp_path / "scans"
+    folder.mkdir()
+    monkeypatch.setenv("PDF_COMBINE_CONFIG", str(tmp_path / "pdf_combine.yaml"))
+    cfg = pdf_combine.load_config()
+    cfg["paths"]["input_folder"] = str(folder)
+    cfg["output_filename"]["middle"] = "out"
+    pdf_combine.save_config(cfg)
+
+    class Screen:
+        pass
+
+    s = Screen()
+    s.folder = folder
+    s.yaml_path = tmp_path / "pdf_combine.yaml"
+    s.yaml_before = s.yaml_path.read_bytes()
+    s.out = io.StringIO()
+    s.calls = []
+    s.keys = []
+    monkeypatch.setattr(tui, "console", Console(file=s.out, width=120))
+
+    def fake_read_key(allowed, **kwargs):
+        key = s.keys.pop(0)
+        if key == "ctrl-c":
+            raise KeyboardInterrupt
+        return key
+
+    def fake_combine(**kwargs):
+        s.calls.append(kwargs)
+        return str(folder / "out.pdf")
+
+    monkeypatch.setattr(key_reader, "read_key", fake_read_key)
+    monkeypatch.setattr(pdf_combine, "combine_pdfs", fake_combine)
+    monkeypatch.setattr(tui, "_page_count", lambda path: 7)
+    monkeypatch.setattr(tui, "_edit", lambda settings, number: tui.apply_edit(settings, 3, "4"))
+    return s
+
+
+def test_quit_discards_unsaved_edits(screen):
+    screen.keys = ["3", "escape"]
+    assert tui.run_tui() == 0
+    assert screen.yaml_path.read_bytes() == screen.yaml_before
+    assert not screen.calls
+
+
+def test_combine_saves_then_runs_and_enter_returns(screen):
+    screen.keys = ["3", "c", "enter", "q"]
+    assert tui.run_tui() == 0
+    saved = yaml.safe_load(screen.yaml_path.read_text(encoding="utf-8"))
+    assert saved["page_selection"]["expected_pages"] == 4
+    assert len(screen.calls) == 1
+    assert screen.calls[0]["expected_pages"] == 4
+    assert screen.calls[0]["if_exists"] == "overwrite"  # ask + no existing file
+    assert "Saved" in screen.out.getvalue()
+
+
+def test_ask_back_returns_without_saving(screen, monkeypatch):
+    (screen.folder / "out.pdf").write_bytes(b"x")
+    monkeypatch.setattr(tui, "_ask_existing", lambda settings: None)
+    screen.keys = ["c", "q"]
+    assert tui.run_tui() == 0
+    assert not screen.calls
+    assert screen.yaml_path.read_bytes() == screen.yaml_before
+
+
+def test_ask_new_name_passes_new_name(screen, monkeypatch):
+    (screen.folder / "out.pdf").write_bytes(b"x")
+    monkeypatch.setattr(tui, "_ask_existing", lambda settings: "new-name")
+    screen.keys = ["c", "q"]
+    assert tui.run_tui() == 0
+    assert screen.calls[0]["if_exists"] == "new-name"
+
+
+def test_precheck_error_stays_on_screen_and_saves_nothing(screen):
+    cfg = pdf_combine.load_config()
+    cfg["paths"]["input_folder"] = ""
+    pdf_combine.save_config(cfg)
+    before = screen.yaml_path.read_bytes()
+    screen.keys = ["c", "q"]
+    assert tui.run_tui() == 0
+    assert not screen.calls
+    assert tui.tr("error_folder_missing") in screen.out.getvalue()
+    assert screen.yaml_path.read_bytes() == before
+
+
+def test_ctrl_c_at_table_returns_0(screen):
+    screen.keys = ["ctrl-c"]
+    assert tui.run_tui() == 0
+
+
+def test_escape_after_run_quits(screen):
+    screen.keys = ["c", "escape"]
+    assert tui.run_tui() == 0
+    assert len(screen.calls) == 1
+
+
+# ------------------------------ error pause ------------------------------
+
 def _run_tui_capturing(monkeypatch, exc):
-    from rich.console import Console
     buf = io.StringIO()
     monkeypatch.setattr(tui, "console", Console(file=buf, width=120))
     seen = {}
@@ -144,11 +298,11 @@ def _run_tui_capturing(monkeypatch, exc):
         seen["at_pause"] = buf.getvalue()
         return ""
 
-    def boom(cfg):
+    def boom(settings):
         raise exc
 
     monkeypatch.setattr("builtins.input", fake_input)
-    monkeypatch.setattr(tui, "_run", boom)
+    monkeypatch.setattr(tui, "_loop", boom)
     return tui.run_tui(), seen
 
 
@@ -159,7 +313,6 @@ def test_unexpected_error_is_printed_before_the_pause(monkeypatch):
 
 
 def test_config_error_is_printed_before_the_pause(monkeypatch):
-    import pdf_combine
     code, seen = _run_tui_capturing(monkeypatch, pdf_combine.ConfigError("cannot read C:/cfg.yaml"))
     assert code == 1
     assert "cannot read C:/cfg.yaml" in seen["at_pause"]
