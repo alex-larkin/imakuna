@@ -218,3 +218,11 @@ strings:
   hint_after_run:
     context: Key hint after a run.
     eng: "Enter = back to settings   Esc/Q = quit"
+
+  result_done_no_count:
+    context: Shown in green when done but the page count could not be read. {path} = output file.
+    eng: "Saved {path}"
+
+  menu_size_none:
+    context: Menu choice. Do not resize pages.
+    eng: "Don't resize"

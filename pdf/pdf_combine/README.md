@@ -105,11 +105,11 @@ It shows your settings from `pdf_combine.yaml` as a numbered table:
 
 Press one key (no Enter needed):
 
-| Key       | Does                                                                    |
-| --------- | ----------------------------------------------------------------------- |
-| `1`-`7`   | Change just that setting. `Esc` inside an edit cancels that edit.       |
-| `C`       | Save the settings, then combine.                                        |
-| `Esc`, `Q`| Quit **without** saving the edits you made on the screen.              |
+| Key        | Does                                                                      |
+| ---------- | ------------------------------------------------------------------------- |
+| `1`-`7`    | Change just that setting. `Esc` inside an edit cancels that edit.         |
+| `C`        | Save the settings, then combine.                                          |
+| `Esc`, `Q` | Quit **without** saving the edits you made on the screen.                 |
 
 The settings are: 1 Folder, 2 Skip pages, 3 Expected pages, 4 Page size (Don't
 resize / Letter / A4 / A5 / Legal / A3), 5 Output name, 6 If output exists, 7
@@ -164,7 +164,7 @@ Options you leave out come from `pdf_combine.yaml`. With no folder, it uses
 | `--skip-pages TEXT`     | Pages to drop from every PDF, like `"1, 3-5"`.                    |
 | `--expected-pages N`    | Report PDFs that don't have `N` pages (counted before skipping).  |
 | `--allow-mismatch`      | Combine anyway when page counts don't match.                      |
-| `--page-size SIZE`      | `letter`, `a4`, `a5`, `legal`, or `a3`.                         |
+| `--page-size SIZE`      | `letter`, `a4`, `a5`, `legal`, or `a3`.                           |
 | `--no-normalize`        | Keep each page's own size.                                        |
 | `--prefix TEXT`         | Output filename prefix.                                           |
 | `--middle TEXT`         | Output filename middle text.                                      |
@@ -295,7 +295,7 @@ ui:
 | `output_filename.if_exists`          | string  | `ask`, `overwrite`, or `new-name`. The command line treats `ask` as `new-name`. |
 | `sorting.sort_ascending`             | bool    | `true` = merge A-Z, `false` = merge Z-A.                          |
 | `page_normalization.normalize`       | bool    | Rescale all pages to a uniform paper size.                        |
-| `page_normalization.target_page_size`| string  | `letter`, `a4`, `a5`, `legal`, or `a3`.                         |
+| `page_normalization.target_page_size`| string  | `letter`, `a4`, `a5`, `legal`, or `a3`.                           |
 | `page_selection.skip_pages`          | string  | Pages to drop from every PDF, like `"1, 3-5"`. `""` = keep all.   |
 | `page_selection.expected_pages`      | int/null | Flag PDFs that don't have this many pages. `null` = no check.    |
 | `ui.language`                        | string  | Language code for the interactive screen.                         |

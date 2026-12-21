@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 # Config externalized to YAML by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin
 # Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render, command-line options; final-review fixes (config robustness, single-quoted YAML, per-file page errors, same-name notice)
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: A5, if_exists setting, free output name, earlier "(n)" outputs never re-merged; --if-exists (ask = new-name on the command line); null if_exists, same-name notice, strict "(n)" filter
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: A5, if_exists setting, free output name, earlier "(n)" outputs never re-merged; --if-exists (ask = new-name on the command line); null if_exists, same-name notice, strict "(n)" filter; exclusive write for new-name
 
 """pdf_combine.py -- combine all PDFs in a folder into one document.
 
@@ -454,7 +454,8 @@ def combine_pdfs(
     print("-" * 50)
     print(f"Writing combined PDF ({total_pages} total pages)...")
 
-    with open(output_path, "wb") as f:
+    # "xb" for new-name: a file that appeared since free_output_path() raises instead of being replaced.
+    with open(output_path, "xb" if if_exists == "new-name" else "wb") as f:
         writer.write(f)
 
     print(f"Saved: {output_path}")

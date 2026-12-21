@@ -1,7 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: --allow-mismatch warnings, bad YAML, --if-exists
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: --allow-mismatch warnings, bad YAML, --if-exists; option overrides YAML
 
 """Tests for the pdf_combine command line: options, config fallback, exit codes."""
 
@@ -163,3 +163,12 @@ def test_cli_if_exists_from_yaml(tmp_path, pdfs):
 
 def test_cli_if_exists_rejects_ask(tmp_path, pdfs):
     assert run(tmp_path, str(pdfs), "--if-exists", "ask").returncode == 2
+
+
+def test_cli_if_exists_option_overrides_yaml(tmp_path, pdfs):
+    cfg = write_config(tmp_path)
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+        'suffix: ""\n', 'suffix: ""\n  if_exists: \'overwrite\'\n'), encoding="utf-8")
+    for _ in range(2):
+        assert run(tmp_path, str(pdfs), "--if-exists", "new-name", cfg=cfg).returncode == 0
+    assert (pdfs / "out (2).pdf").exists()

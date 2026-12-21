@@ -1,7 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: single-quoted YAML, same-name notice, per-file page errors; A5, if_exists, free output name, previous-output filter
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: single-quoted YAML, same-name notice, per-file page errors; A5, if_exists, free output name, previous-output filter; exclusive new-name write
 
 """Tests for combine_pdfs() skip pages, mismatch handling, and config rendering."""
 
@@ -210,3 +210,18 @@ def test_same_name_notice_is_accurate_for_new_name(tmp_path, capsys):
     assert out == str(tmp_path / "out (2).pdf")
     assert "it will be replaced" not in text
     assert "a new name will be used" in text
+
+
+def test_new_name_never_overwrites_a_file_that_appears_late(tmp_path, monkeypatch):
+    import pdf_combine
+    w = PdfWriter()
+    w.add_blank_page(width=612, height=792)
+    with open(tmp_path / "a.pdf", "wb") as f:
+        w.write(f)
+    taken = tmp_path / "out (2).pdf"
+    taken.write_bytes(b"precious")
+    monkeypatch.setattr(pdf_combine, "free_output_path", lambda folder, name: str(taken))
+    with pytest.raises(OSError):
+        pdf_combine.combine_pdfs(input_folder=str(tmp_path), output_middle="out",
+                                 if_exists="new-name")
+    assert taken.read_bytes() == b"precious"

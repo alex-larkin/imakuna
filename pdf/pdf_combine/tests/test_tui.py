@@ -1,6 +1,6 @@
 # Tests for the pdf_combine settings screen (pure parts, and the loop with a fake key reader)
 #   Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
-#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: rewritten for the numbered settings screen; stricter loop tests, error handling
+#   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: rewritten for the numbered settings screen; stricter loop tests, error handling; final-review fixes (Back, bool select, page-count failure, labels)
 #   Copyright © 2026 SIL Global
 #   SPDX-License-Identifier: MIT
 
@@ -326,14 +326,15 @@ def test_save_error_is_shown_and_returns_to_after_run_prompt(screen, monkeypatch
     assert not screen.keys
 
 
-def test_page_count_error_is_shown_and_returns_to_after_run_prompt(screen, monkeypatch):
+def test_page_count_oserror_still_shows_saved_and_returns_to_after_run_prompt(screen, monkeypatch):
     def cannot_read(path):
         raise OSError("cannot read output")
 
     monkeypatch.setattr(tui, "_page_count", cannot_read)
     screen.keys = ["c", "enter", "q"]
     assert tui.run_tui() == 0
-    assert "cannot read output" in screen.out.getvalue()
+    text = screen.out.getvalue()
+    assert "Saved" in text and "out.pdf" in text and "cannot read output" not in text
     assert not screen.keys
 
 
@@ -372,3 +373,121 @@ def test_config_error_is_printed_before_the_pause(monkeypatch):
     code, seen = _run_tui_capturing(monkeypatch, pdf_combine.ConfigError("cannot read C:/cfg.yaml"))
     assert code == 1
     assert "cannot read C:/cfg.yaml" in seen["at_pause"]
+
+
+# ------------------- final-review fixes: pipe-driven questions -------------------
+
+def _run_question(question_factory, keys):
+    """Build a question on a pipe input, send keys, return its answer."""
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+    with create_pipe_input() as inp:
+        inp.send_text(keys)
+        return question_factory(inp, DummyOutput())
+
+
+def _existing_settings(tmp_path):
+    (tmp_path / "out.pdf").write_bytes(b"x")
+    return _cfg(str(tmp_path))
+
+
+def test_ask_existing_enter_on_default_is_back(tmp_path):
+    settings = _existing_settings(tmp_path)
+    answer = _run_question(
+        lambda inp, out: tui._ask_existing(settings, input=inp, output=out), "\r")
+    assert answer is None
+
+
+def test_ask_existing_other_choices(tmp_path):
+    settings = _existing_settings(tmp_path)
+    up2 = "\x1b[A\x1b[A\r"   # Back -> new name -> overwrite
+    up1 = "\x1b[A\r"
+    assert _run_question(lambda i, o: tui._ask_existing(settings, input=i, output=o), up2) == "overwrite"
+    assert _run_question(lambda i, o: tui._ask_existing(settings, input=i, output=o), up1) == "new-name"
+
+
+def test_select_returns_real_bool_for_sort_order():
+    from prompt_toolkit.input import create_pipe_input
+    from prompt_toolkit.output import DummyOutput
+    import questionary
+    choices = [questionary.Choice("A-Z", value=True), questionary.Choice("Z-A", value=False)]
+    with create_pipe_input() as inp:
+        q = questionary.select("sort", choices=choices, default=True, input=inp, output=DummyOutput())
+        inp.send_text("\x1b[B\r")
+        assert tui._ask(q) is False
+    with create_pipe_input() as inp:
+        q = questionary.select("sort", choices=choices, default=False, input=inp, output=DummyOutput())
+        inp.send_text("\r")
+        assert tui._ask(q) is False  # default pointed at the current value (Z-A)
+
+
+def test_sort_edit_default_is_current_value(monkeypatch):
+    seen = {}
+    monkeypatch.setattr(tui, "_select", lambda prompt, choices, default: seen.update(default=default) or False)
+    settings = _cfg("")
+    settings["sorting"]["sort_ascending"] = False
+    out = tui._edit(settings, 7)
+    assert seen["default"] is False
+    assert out["sorting"]["sort_ascending"] is False
+
+
+def test_back_in_the_loop_does_not_save_or_combine(screen, monkeypatch):
+    """The real _ask_existing (Back = None through questionary), not a stub."""
+    (screen.folder / "out.pdf").write_bytes(b"x")
+    # Fake questionary: "choose" the Back choice and hand back its value as questionary stores it.
+    monkeypatch.setattr(tui.questionary, "select", lambda prompt, choices, **kw: choices)
+    monkeypatch.setattr(tui, "_ask", lambda choices: [c for c in choices if c.title == "Back"][0].value)
+    screen.keys = ["c", "q"]
+    assert tui.run_tui() == 0
+    assert screen.yaml_path.read_bytes() == screen.yaml_before
+    assert not screen.calls
+
+
+def test_loop_guards_against_unknown_if_exists(screen, monkeypatch):
+    (screen.folder / "out.pdf").write_bytes(b"x")
+    monkeypatch.setattr(tui, "_ask_existing", lambda settings: "Back")
+    screen.keys = ["c", "q"]
+    assert tui.run_tui() == 0
+    assert screen.yaml_path.read_bytes() == screen.yaml_before
+    assert not screen.calls
+
+
+def test_page_count_failure_is_still_a_success(screen, monkeypatch):
+    def boom(path):
+        raise ValueError("bad pdf")
+    monkeypatch.setattr(tui, "_page_count", boom)
+    screen.keys = ["c", "q"]
+    assert tui.run_tui() == 0
+    text = screen.out.getvalue()
+    assert "out.pdf" in text
+    assert "Saved" in text and "Error" not in text and "Unexpected" not in text
+
+
+def test_page_size_labels_are_title_case():
+    seen = {}
+    import copy
+    def fake_select(prompt, choices, default):
+        seen["titles"] = [c.title for c in choices]
+        return "none"
+    orig = tui._select
+    tui._select = fake_select
+    try:
+        tui._edit(_cfg(""), 4)
+    finally:
+        tui._select = orig
+    assert seen["titles"] == ["Don't resize", "Letter", "A4", "A5", "Legal", "A3"]
+
+
+def test_output_name_blank_folder_label_is_not_a_dot(monkeypatch):
+    seen = {}
+    def fake_select(prompt, choices, default):
+        seen["titles"] = [c.title for c in choices]
+        return "none"
+    monkeypatch.setattr(tui, "_select", fake_select)
+    monkeypatch.setattr(tui.questionary, "text", lambda *a, **k: k.get("default", ""))
+    monkeypatch.setattr(tui, "_ask", lambda x: x)
+    settings = _cfg("")
+    settings["output_filename"]["middle"] = None
+    tui._edit(settings, 5)
+    assert "(.)" not in seen["titles"][0]
+    assert "(none)" in seen["titles"][0]

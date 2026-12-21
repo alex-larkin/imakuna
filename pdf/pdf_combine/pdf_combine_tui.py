@@ -1,7 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: numbered settings screen replaces the step-by-step questions; save/page-count errors handled, blank-folder name label
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: numbered settings screen replaces the step-by-step questions; save/page-count errors handled, blank-folder name label; Back no longer saves, page-size names, page-count failure shown as success
 
 """pdf_combine_tui.py -- the interactive settings screen for pdf_combine.
 
@@ -91,6 +91,11 @@ def _output_name(settings: dict) -> str:
 
 def _output_exists(settings: dict) -> bool:
     return os.path.exists(os.path.join(settings["paths"]["input_folder"], _output_name(settings)))
+
+
+def _size_name(size: str) -> str:
+    """A paper size key as people write it: Letter, A4, Legal."""
+    return size.upper() if size[0] == "a" and size[1:].isdigit() else size.capitalize()
 
 
 def _if_exists_label(choice: str) -> str:
@@ -231,11 +236,11 @@ def _select(prompt: str, choices: list, default):
 def _edit_output_name(settings: dict) -> dict:
     of = settings["output_filename"]
     folder = settings["paths"]["input_folder"]
-    folder_name = os.path.basename(os.path.normpath(folder))
+    folder_name = os.path.basename(os.path.normpath(folder)) if folder.strip() else ""
     current = of["middle"]
     prefix = _ask(questionary.text(tr("prompt_prefix"), default=of["prefix"] or ""))
     choice = _select(tr("prompt_middle"), [
-        questionary.Choice(tr("menu_middle_folder", name=folder_name), value="folder"),
+        questionary.Choice(tr("menu_middle_folder", name=folder_name or tr("label_none")), value="folder"),
         questionary.Choice(tr("menu_middle_none"), value="none"),
         questionary.Choice(tr("menu_middle_custom"), value="custom"),
     ], "folder" if current is None else ("none" if current == "" else "custom"))
@@ -269,8 +274,8 @@ def _edit(settings: dict, number: int) -> dict:
                 default="" if ps["expected_pages"] is None else str(ps["expected_pages"]),
                 validate=_validate_expected)))
         if number == 4:
-            choices = [questionary.Choice(tr("label_not_resized"), value="none")]
-            choices += [questionary.Choice(size.upper(), value=size) for size in pdf_combine.PAGE_SIZES]
+            choices = [questionary.Choice(tr("menu_size_none"), value="none")]
+            choices += [questionary.Choice(_size_name(size), value=size) for size in pdf_combine.PAGE_SIZES]
             default = pn["target_page_size"] if pn["normalize"] else "none"
             return apply_edit(settings, 4, _select(tr("prompt_page_size"), choices, default))
         if number == 5:
@@ -288,7 +293,7 @@ def _edit(settings: dict, number: int) -> dict:
         return settings
 
 
-def _ask_existing(settings: dict) -> str | None:
+def _ask_existing(settings: dict, **kwargs) -> str | None:
     """The output exists: "overwrite", "new-name", or None (back to the table)."""
     folder = settings["paths"]["input_folder"]
     free_name = os.path.basename(pdf_combine.free_output_path(folder, _output_name(settings)))
@@ -296,11 +301,13 @@ def _ask_existing(settings: dict) -> str | None:
         choices = [
             questionary.Choice(tr("menu_overwrite"), value="overwrite"),
             questionary.Choice(tr("menu_save_as", name=free_name), value="new-name"),
-            questionary.Choice(tr("menu_back"), value=None),
+            # questionary turns value=None into the title, so Back needs a real sentinel.
+            questionary.Choice(tr("menu_back"), value="back"),
         ]
         # Point at Back first, so a stray Enter never overwrites anything.
-        return _ask(questionary.select(
-            tr("prompt_existing", name=_output_name(settings)), choices=choices, default=choices[2]))
+        answer = _ask(questionary.select(
+            tr("prompt_existing", name=_output_name(settings)), choices=choices, default=choices[2], **kwargs))
+        return None if answer == "back" else answer
     except (_Aborted, KeyboardInterrupt):
         return None
 
@@ -386,8 +393,11 @@ def _combine(settings: dict, if_exists: str) -> None:
         if output is None:
             console.print(tr("result_cancelled"), markup=False)
         else:
-            console.print(tr("result_done", path=output, pages=_page_count(output)),
-                          style="green", markup=False)
+            try:
+                done = tr("result_done", path=output, pages=_page_count(output))
+            except Exception:  # the file is written; an unreadable page count is not a failure
+                done = tr("result_done_no_count", path=output)
+            console.print(done, style="green", markup=False)
     except _Aborted:
         console.print(tr("result_cancelled"), markup=False)  # Esc/Ctrl+C at the mismatch question
     except (ValueError, OSError) as e:
@@ -412,8 +422,8 @@ def _loop(settings: dict) -> int:
             if_exists = resolve_if_exists(settings)
             if if_exists == "ask":
                 if_exists = _ask_existing(settings)
-                if if_exists is None:
-                    continue
+            if if_exists not in ("overwrite", "new-name"):
+                continue  # Back (or anything unexpected): no save, no combine
             _combine(settings, if_exists)
             console.print()
             console.print(tr("hint_after_run"), markup=False)
