@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: MIT
 # Config externalized to YAML by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin
 # Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render, command-line options; final-review fixes (config robustness, single-quoted YAML, per-file page errors, same-name notice)
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: A5, if_exists setting, free output name, earlier "(n)" outputs never re-merged
 
 """pdf_combine.py -- combine all PDFs in a folder into one document.
 
@@ -14,13 +15,18 @@ combine_pdfs() never prompts. It can drop the same pages from every PDF
 (skip_pages, written like a print dialog: "1, 3-5"), and can check that each
 PDF has expected_pages pages. If any PDF does not, it raises
 PageCountMismatchError, or asks the on_mismatch callback whether to continue.
-A previously generated output file in the input folder is never re-merged.
+A previously generated output file in the input folder is never re-merged: that
+means the exact output name and any "<name> (n).pdf" copy made by
+if_exists="new-name". if_exists is "overwrite" (replace the file) or "new-name"
+(write "<name> (2).pdf", "(3)", ...). The config also allows "ask", which only
+an interface can resolve; combine_pdfs() rejects it.
 """
 
 import copy
 import argparse
 import json
 import os
+import re
 import sys
 from typing import Callable
 
@@ -38,6 +44,7 @@ from page_selection import (
 PAGE_SIZES = {
     "letter": (612.0, 792.0),
     "a4":     (595.28, 841.89),
+    "a5":     (419.53, 595.28),
     "legal":  (612.0, 1008.0),
     "a3":     (841.89, 1190.55),
 }
@@ -54,12 +61,17 @@ CONFIG_FILENAME = os.path.splitext(os.path.basename(__file__))[0] + ".yaml"
 # blank so generated defaults never carry personal paths or filenames.
 _DEFAULTS = {
     "paths": {"input_folder": ""},
-    "output_filename": {"prefix": "", "middle": "", "suffix": ""},
+    "output_filename": {"prefix": "", "middle": "", "suffix": "",
+                        "if_exists": "ask"},
     "sorting": {"sort_ascending": True},
     "page_normalization": {"normalize": True, "target_page_size": "a4"},
     "page_selection": {"skip_pages": "", "expected_pages": None},
     "ui": {"language": "eng"},
 }
+
+# Values allowed for output_filename.if_exists in the YAML. The core accepts
+# only "overwrite" and "new-name"; "ask" means an interface asks each time.
+IF_EXISTS_CHOICES = ("ask", "overwrite", "new-name")
 
 # Layout of the rendered YAML: per section, a list of entries. ("#", text) is a
 # full-line comment; (key, comment) is a key with an optional trailing comment.
@@ -73,13 +85,14 @@ _CONFIG_LAYOUT = [
         ("#", 'middle: null = folder name; "" = omit; "text" = literal text'),
         ("middle", ""),
         ("suffix", ""),
+        ("if_exists", "ask, overwrite, or new-name (command line: ask = new-name)"),
     ]),
     ("sorting", [
         ("sort_ascending", "true = A-Z, false = Z-A"),
     ]),
     ("page_normalization", [
         ("normalize", "rescale all pages to a uniform paper size"),
-        ("target_page_size", "letter, a4, legal, or a3"),
+        ("target_page_size", "letter, a4, a5, legal, or a3"),
     ]),
     ("page_selection", [
         ("skip_pages", 'Pages to drop from EVERY PDF, like a print dialog: "1, 3-5". "" = keep all'),
@@ -178,6 +191,15 @@ def _normalize_config(cfg: dict) -> dict:
     of = cfg.get("output_filename")
     if isinstance(of, dict) and of.get("middle") is not None:  # None = folder name
         of["middle"] = str(of["middle"])
+    if isinstance(of, dict):
+        choice = str(of.get("if_exists", "")).strip().lower()
+        if choice not in IF_EXISTS_CHOICES:
+            fallback = _DEFAULTS["output_filename"]["if_exists"]
+            print(f"Warning: unknown if_exists {of.get('if_exists')!r} in the config; "
+                  f"using {fallback!r}. Use one of {', '.join(IF_EXISTS_CHOICES)}.",
+                  file=sys.stderr)
+            choice = fallback
+        of["if_exists"] = choice
     pn = cfg.get("page_normalization")
     if isinstance(pn, dict):
         size = str(pn.get("target_page_size", "")).strip().lower()
@@ -269,6 +291,32 @@ def _normalize_page(page, target_width: float, target_height: float) -> None:
         page.scale_to(target_width, target_height)
 
 
+def output_filename(input_folder: str, prefix: str, middle: str | None, suffix: str) -> str:
+    """The output file's name: "{prefix}{middle}{suffix}.pdf". middle None = the folder's name."""
+    if middle is None:
+        middle = os.path.basename(os.path.normpath(input_folder))
+    return f"{prefix}{middle}{suffix}.pdf"
+
+
+def free_output_path(folder: str, filename: str) -> str:
+    """folder/filename if nothing is there, else the first free "<stem> (n).pdf" (n from 2)."""
+    path = os.path.join(folder, filename)
+    if not os.path.exists(path):
+        return path
+    stem = os.path.splitext(filename)[0]
+    n = 2
+    while os.path.exists(os.path.join(folder, f"{stem} ({n}).pdf")):
+        n += 1
+    return os.path.join(folder, f"{stem} ({n}).pdf")
+
+
+def is_previous_output(candidate: str, filename: str) -> bool:
+    """True if candidate is filename or "<stem> (n).pdf" (n = digits), ignoring case."""
+    stem = os.path.splitext(filename)[0]
+    pattern = re.escape(stem) + r"(?: \(\d+\))?\.pdf"
+    return re.fullmatch(pattern, candidate, flags=re.IGNORECASE) is not None
+
+
 def combine_pdfs(
     input_folder: str,
     output_prefix: str = DEFAULT_OUTPUT_PREFIX,
@@ -280,6 +328,7 @@ def combine_pdfs(
     skip_pages: str = "",
     expected_pages: int | None = None,
     on_mismatch: Callable[[list[PageCountMismatch]], bool] | None = None,
+    if_exists: str = "overwrite",
 ) -> str | None:
     """
     Combine all PDF files in a folder into a single PDF.
@@ -293,7 +342,7 @@ def combine_pdfs(
         sort_ascending: True for A-Z sort, False for Z-A
         normalize_page_size: Rescale all pages to a uniform paper size (fixes
                              scanned PDFs appearing oversized next to print-to-PDF pages)
-        target_page_size: Target paper size key — "letter", "a4", "legal", or "a3"
+        target_page_size: Target paper size key — "letter", "a4", "a5", "legal", or "a3"
         skip_pages: Pages to drop from every PDF, like a print dialog ("1, 3-5").
                     "" keeps all pages. Raises ValueError if the text is invalid.
         expected_pages: If set, PDFs with a different page count (before skipping)
@@ -301,37 +350,42 @@ def combine_pdfs(
         on_mismatch: Called with the list of mismatches. Return True to continue
                      anyway, False to cancel. If None, mismatches raise
                      PageCountMismatchError. Never prompts by itself.
+        if_exists: What to do when the output file exists: "overwrite" replaces
+                   it; "new-name" writes "<name> (2).pdf" (then 3, ...). Anything
+                   else (including the config value "ask") raises ValueError
+                   before any file is read. Earlier outputs, plain or "(n)",
+                   are always left out of the inputs.
 
     Returns:
         Path to the combined output PDF file, or None if on_mismatch cancelled.
     """
+    if if_exists not in ("overwrite", "new-name"):
+        raise ValueError(f"if_exists must be 'overwrite' or 'new-name', not {if_exists!r}")
     if not os.path.isdir(input_folder):
         raise NotADirectoryError(f"Input folder not found: {input_folder}")
 
-    # Determine middle component of output filename
-    if output_middle is None:
-        # Use the folder name
-        middle = os.path.basename(os.path.normpath(input_folder))
-    else:
-        # Use the provided string (can be empty)
-        middle = output_middle
+    out_name = output_filename(input_folder, output_prefix, output_middle, output_suffix)
 
-    # Build output filename
-    output_filename = f"{output_prefix}{middle}{output_suffix}.pdf"
-
-    output_path = os.path.join(input_folder, output_filename)
-
-    # Find all PDF files in the folder (not in subfolders), except a previous
-    # output file, which must not be merged into itself.
+    # Find all PDF files in the folder (not in subfolders), except earlier
+    # outputs, which must not be merged into themselves.
     all_pdfs = [
         fn for fn in os.listdir(input_folder)
         if fn.lower().endswith('.pdf')
         and os.path.isfile(os.path.join(input_folder, fn))
     ]
+    pdf_files = []
     for fn in all_pdfs:
-        if fn.lower() == output_filename.lower():
+        if fn.lower() == out_name.lower():
             print(f"Leaving out {fn}: same name as the output; it will be replaced")
-    pdf_files = [fn for fn in all_pdfs if fn.lower() != output_filename.lower()]
+        elif is_previous_output(fn, out_name):
+            print(f"Leaving out {fn}: an earlier output of this name")
+        else:
+            pdf_files.append(fn)
+
+    if if_exists == "new-name":
+        output_path = free_output_path(input_folder, out_name)
+    else:
+        output_path = os.path.join(input_folder, out_name)
 
     if not pdf_files:
         raise ValueError(f"No PDF files found in {input_folder!r}")
@@ -343,7 +397,7 @@ def combine_pdfs(
 
     print(f"Input folder: {input_folder}")
     print(f"Found {len(pdf_files)} PDF file(s) to combine")
-    print(f"Output file: {output_filename}")
+    print(f"Output file: {os.path.basename(output_path)}")
     print("-" * 50)
 
     # Read every PDF first so page counts can be checked before writing anything.

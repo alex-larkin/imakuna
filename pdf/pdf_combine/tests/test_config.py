@@ -1,13 +1,14 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: if_exists config tests; a6 is now the unknown page size
 
 """Tests for load_config(): coercion of hand-edited values and malformed YAML."""
 
 import pytest
 
 import pdf_combine
-from pdf_combine import ConfigError, load_config
+from pdf_combine import ConfigError, load_config, render_config
 
 
 @pytest.fixture
@@ -42,9 +43,9 @@ def test_null_middle_is_kept_meaningful(cfg_file):
 
 
 def test_unknown_page_size_falls_back_with_warning(cfg_file, capsys):
-    cfg_file.write_text("page_normalization:\n  target_page_size: a5\n", encoding="utf-8")
+    cfg_file.write_text("page_normalization:\n  target_page_size: a6\n", encoding="utf-8")
     assert load_config()["page_normalization"]["target_page_size"] == "a4"
-    assert "a5" in capsys.readouterr().err
+    assert "a6" in capsys.readouterr().err
 
 
 def test_page_size_case_is_normalized(cfg_file):
@@ -62,3 +63,18 @@ def test_malformed_yaml_raises_config_error_naming_the_file(cfg_file):
 def test_positive_int_rejects_infinity():
     with pytest.raises(ValueError):
         pdf_combine._positive_int(float("inf"))
+
+
+def test_if_exists_config_backfill_and_fallback(cfg_file, capsys):
+    cfg_file.write_text("paths:\n  input_folder: ''\n", encoding="utf-8")
+    assert load_config()["output_filename"]["if_exists"] == "ask"
+    cfg_file.write_text("output_filename:\n  if_exists: 'Overwrite '\n", encoding="utf-8")
+    assert load_config()["output_filename"]["if_exists"] == "overwrite"
+    capsys.readouterr()
+    cfg_file.write_text("output_filename:\n  if_exists: 'sometimes'\n", encoding="utf-8")
+    cfg = load_config()
+    assert cfg["output_filename"]["if_exists"] == "ask"
+    assert "sometimes" in capsys.readouterr().err
+    cfg["output_filename"]["if_exists"] = "new-name"
+    cfg_file.write_text(render_config(cfg), encoding="utf-8")
+    assert load_config()["output_filename"]["if_exists"] == "new-name"

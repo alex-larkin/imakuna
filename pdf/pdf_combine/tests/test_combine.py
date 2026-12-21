@@ -1,7 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: single-quoted YAML, same-name notice, per-file page errors
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: single-quoted YAML, same-name notice, per-file page errors; A5, if_exists, free output name, previous-output filter
 
 """Tests for combine_pdfs() skip pages, mismatch handling, and config rendering."""
 
@@ -10,7 +10,14 @@ import yaml
 from pypdf import PdfReader, PdfWriter
 
 from page_selection import PageCountMismatch
-from pdf_combine import PageCountMismatchError, combine_pdfs, render_config
+from pdf_combine import (
+    PAGE_SIZES,
+    PageCountMismatchError,
+    combine_pdfs,
+    free_output_path,
+    is_previous_output,
+    render_config,
+)
 
 
 def make_pdf(path, pages):
@@ -139,3 +146,57 @@ def test_cancel_does_not_print_cancelled(tmp_path, capsys):
     make_pdf(tmp_path / "b.pdf", 3)
     assert combine(tmp_path, expected_pages=4, on_mismatch=lambda m: False) is None
     assert "Cancelled" not in capsys.readouterr().out
+
+
+def test_a5_page_size(tmp_path):
+    assert PAGE_SIZES["a5"] == (419.53, 595.28)
+    make_pdf(tmp_path / "a.pdf", 1)
+    out = combine(tmp_path, normalize_page_size=True, target_page_size="a5")
+    assert float(PdfReader(out).pages[0].mediabox.width) == pytest.approx(419.53)
+
+
+def test_free_output_path(tmp_path):
+    folder = str(tmp_path)
+    assert free_output_path(folder, "out.pdf") == str(tmp_path / "out.pdf")
+    (tmp_path / "out.pdf").write_bytes(b"x")
+    assert free_output_path(folder, "out.pdf") == str(tmp_path / "out (2).pdf")
+    (tmp_path / "out (2).pdf").write_bytes(b"x")
+    assert free_output_path(folder, "out.pdf") == str(tmp_path / "out (3).pdf")
+    (tmp_path / "out (2).pdf").unlink()
+    (tmp_path / "out (3).pdf").write_bytes(b"x")
+    assert free_output_path(folder, "out.pdf") == str(tmp_path / "out (2).pdf")
+
+
+def test_previous_output_filter():
+    for name in ("out.pdf", "OUT.PDF", "out (2).pdf", "out (12).pdf"):
+        assert is_previous_output(name, "out.pdf"), name
+    for name in ("out(2).pdf", "out (2) notes.pdf", "out (a).pdf", "out (2).pdf.bak", "other.pdf"):
+        assert not is_previous_output(name, "out.pdf"), name
+    assert is_previous_output("scan [a]+ (2).pdf", "scan [a]+.pdf")
+    assert not is_previous_output("scan a+.pdf", "scan [a]+.pdf")
+
+
+def test_new_name_reruns_never_merge_earlier_outputs(tmp_path):
+    make_pdf(tmp_path / "a.pdf", 1)
+    make_pdf(tmp_path / "b.pdf", 1)
+    outs = [combine(tmp_path, if_exists="new-name") for _ in range(3)]
+    assert [o.endswith(n) for o, n in zip(outs, ("out.pdf", "out (2).pdf", "out (3).pdf"))] == [True] * 3
+    assert [len(PdfReader(o).pages) for o in outs] == [2, 2, 2]
+
+
+def test_overwrite_replaces_plain_name(tmp_path):
+    make_pdf(tmp_path / "a.pdf", 1)
+    make_pdf(tmp_path / "b.pdf", 1)
+    make_pdf(tmp_path / "out (2).pdf", 1)
+    before = (tmp_path / "out (2).pdf").read_bytes()
+    combine(tmp_path, if_exists="overwrite")
+    out = combine(tmp_path, if_exists="overwrite")
+    assert out.endswith("out.pdf") and len(PdfReader(out).pages) == 2
+    assert (tmp_path / "out (2).pdf").read_bytes() == before
+
+
+def test_bad_if_exists_raises(tmp_path):
+    make_pdf(tmp_path / "a.pdf", 1)
+    with pytest.raises(ValueError):
+        combine(tmp_path, if_exists="ask")
+    assert not (tmp_path / "out.pdf").exists()
