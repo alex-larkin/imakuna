@@ -1,0 +1,6 @@
+# pdf_combine test dependencies.
+# Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin.
+# Copyright © 2026 SIL Global
+# SPDX-License-Identifier: MIT
+--requirement requirements.txt
+pytest==9.2.0
