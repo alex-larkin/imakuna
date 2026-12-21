@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: MIT
 # Config externalized to YAML by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin
 # Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render, command-line options; final-review fixes (config robustness, single-quoted YAML, per-file page errors, same-name notice)
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: A5, if_exists setting, free output name, earlier "(n)" outputs never re-merged
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: A5, if_exists setting, free output name, earlier "(n)" outputs never re-merged; --if-exists (ask = new-name on the command line); null if_exists, same-name notice, strict "(n)" filter
 
 """pdf_combine.py -- combine all PDFs in a folder into one document.
 
@@ -192,7 +192,9 @@ def _normalize_config(cfg: dict) -> dict:
     if isinstance(of, dict) and of.get("middle") is not None:  # None = folder name
         of["middle"] = str(of["middle"])
     if isinstance(of, dict):
-        choice = str(of.get("if_exists", "")).strip().lower()
+        raw = of.get("if_exists")
+        choice = (_DEFAULTS["output_filename"]["if_exists"] if raw is None
+                  else str(raw).strip().lower())  # null = unset: default, no warning
         if choice not in IF_EXISTS_CHOICES:
             fallback = _DEFAULTS["output_filename"]["if_exists"]
             print(f"Warning: unknown if_exists {of.get('if_exists')!r} in the config; "
@@ -311,9 +313,9 @@ def free_output_path(folder: str, filename: str) -> str:
 
 
 def is_previous_output(candidate: str, filename: str) -> bool:
-    """True if candidate is filename or "<stem> (n).pdf" (n = digits), ignoring case."""
+    """True if candidate is filename or "<stem> (n).pdf" (n = a positive whole number, ASCII digits), ignoring case."""
     stem = os.path.splitext(filename)[0]
-    pattern = re.escape(stem) + r"(?: \(\d+\))?\.pdf"
+    pattern = re.escape(stem) + r"(?: \([1-9][0-9]*\))?\.pdf"
     return re.fullmatch(pattern, candidate, flags=re.IGNORECASE) is not None
 
 
@@ -376,7 +378,9 @@ def combine_pdfs(
     pdf_files = []
     for fn in all_pdfs:
         if fn.lower() == out_name.lower():
-            print(f"Leaving out {fn}: same name as the output; it will be replaced")
+            outcome = ("a new name will be used" if if_exists == "new-name"
+                       else "it will be replaced")
+            print(f"Leaving out {fn}: same name as the output; {outcome}")
         elif is_previous_output(fn, out_name):
             print(f"Leaving out {fn}: an earlier output of this name")
         else:
@@ -519,6 +523,10 @@ def _build_parser() -> argparse.ArgumentParser:
     middle.add_argument("--middle", help="output filename middle text")
     middle.add_argument("--middle-from-folder", action="store_true",
                         help="use the folder name as the middle of the output filename")
+    p.add_argument("--if-exists", choices=("overwrite", "new-name"), dest="if_exists",
+                   help="when the output file exists: replace it, or save under a new name "
+                        "like 'file (2).pdf'. If left out, the YAML value is used, where "
+                        "'ask' means new-name (the command line cannot ask)")
     p.add_argument("--descending", action="store_true", help="sort Z-A instead of A-Z")
     p.add_argument("--no-tui", action="store_true",
                    help="never open the interactive screen")
@@ -573,6 +581,10 @@ def main(argv: list[str] | None = None) -> int:
               file=sys.stderr)
         return 1
 
+    if_exists = args.if_exists or cfg["output_filename"]["if_exists"]
+    if if_exists == "ask":
+        if_exists = "new-name"
+
     try:
         combine_pdfs(
             input_folder=input_folder,
@@ -584,6 +596,7 @@ def main(argv: list[str] | None = None) -> int:
             target_page_size=size,
             skip_pages=args.skip_pages if args.skip_pages is not None else cfg["page_selection"]["skip_pages"],
             expected_pages=expected,
+            if_exists=if_exists,
             on_mismatch=_warn_and_continue if args.allow_mismatch else None,
         )
     except PageCountMismatchError as e:

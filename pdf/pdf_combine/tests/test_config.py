@@ -1,7 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: if_exists config tests; a6 is now the unknown page size
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: if_exists config tests; a6 is now the unknown page size; null if_exists
 
 """Tests for load_config(): coercion of hand-edited values and malformed YAML."""
 
@@ -78,3 +78,9 @@ def test_if_exists_config_backfill_and_fallback(cfg_file, capsys):
     cfg["output_filename"]["if_exists"] = "new-name"
     cfg_file.write_text(render_config(cfg), encoding="utf-8")
     assert load_config()["output_filename"]["if_exists"] == "new-name"
+
+
+def test_null_if_exists_becomes_ask_silently(cfg_file, capsys):
+    cfg_file.write_text("output_filename:\n  if_exists:\n", encoding="utf-8")
+    assert load_config()["output_filename"]["if_exists"] == "ask"
+    assert capsys.readouterr().err == ""

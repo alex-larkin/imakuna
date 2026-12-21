@@ -170,7 +170,7 @@ def test_free_output_path(tmp_path):
 def test_previous_output_filter():
     for name in ("out.pdf", "OUT.PDF", "out (2).pdf", "out (12).pdf"):
         assert is_previous_output(name, "out.pdf"), name
-    for name in ("out(2).pdf", "out (2) notes.pdf", "out (a).pdf", "out (2).pdf.bak", "other.pdf"):
+    for name in ("out (0).pdf", "out (02).pdf", "out (\u0662).pdf", "out(2).pdf", "out (2) notes.pdf", "out (a).pdf", "out (2).pdf.bak", "other.pdf"):
         assert not is_previous_output(name, "out.pdf"), name
     assert is_previous_output("scan [a]+ (2).pdf", "scan [a]+.pdf")
     assert not is_previous_output("scan a+.pdf", "scan [a]+.pdf")
@@ -200,3 +200,13 @@ def test_bad_if_exists_raises(tmp_path):
     with pytest.raises(ValueError):
         combine(tmp_path, if_exists="ask")
     assert not (tmp_path / "out.pdf").exists()
+
+
+def test_same_name_notice_is_accurate_for_new_name(tmp_path, capsys):
+    make_pdf(tmp_path / "a.pdf", 1)
+    make_pdf(tmp_path / "out.pdf", 2)
+    out = combine(tmp_path, if_exists="new-name")
+    text = capsys.readouterr().out
+    assert out == str(tmp_path / "out (2).pdf")
+    assert "it will be replaced" not in text
+    assert "a new name will be used" in text

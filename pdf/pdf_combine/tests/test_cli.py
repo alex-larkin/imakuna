@@ -1,7 +1,7 @@
 # Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
-# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: --allow-mismatch warnings, bad YAML
+# Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: --allow-mismatch warnings, bad YAML, --if-exists
 
 """Tests for the pdf_combine command line: options, config fallback, exit codes."""
 
@@ -135,3 +135,31 @@ def test_cli_malformed_yaml_exits_1_with_message(tmp_path, pdfs):
     assert r.returncode == 1
     assert "bad.yaml" in r.stdout + r.stderr
     assert "Traceback" not in r.stderr
+
+
+def test_cli_existing_output_default_makes_new_name(tmp_path, pdfs):
+    assert run(tmp_path, str(pdfs)).returncode == 0
+    first = (pdfs / "out.pdf").read_bytes()
+    assert run(tmp_path, str(pdfs)).returncode == 0
+    assert (pdfs / "out.pdf").read_bytes() == first
+    assert (pdfs / "out (2).pdf").exists()
+
+
+def test_cli_if_exists_overwrite(tmp_path, pdfs):
+    for _ in range(2):
+        assert run(tmp_path, str(pdfs), "--if-exists", "overwrite").returncode == 0
+    assert (pdfs / "out.pdf").exists()
+    assert not (pdfs / "out (2).pdf").exists()
+
+
+def test_cli_if_exists_from_yaml(tmp_path, pdfs):
+    cfg = write_config(tmp_path)
+    cfg.write_text(cfg.read_text(encoding="utf-8").replace(
+        'suffix: ""\n', 'suffix: ""\n  if_exists: \'overwrite\'\n'), encoding="utf-8")
+    for _ in range(2):
+        assert run(tmp_path, str(pdfs), cfg=cfg).returncode == 0
+    assert not (pdfs / "out (2).pdf").exists()
+
+
+def test_cli_if_exists_rejects_ask(tmp_path, pdfs):
+    assert run(tmp_path, str(pdfs), "--if-exists", "ask").returncode == 2
