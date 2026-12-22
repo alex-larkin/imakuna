@@ -2,6 +2,7 @@
 # Copyright © 2026 SIL Global
 # SPDX-License-Identifier: MIT
 # Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: single-quoted YAML, same-name notice, per-file page errors; A5, if_exists, free output name, previous-output filter; exclusive new-name write
+# Updated by Claude (Claude Opus 5.5) on 21 Dec, 2026, for Alex Larkin: "end" in skip pages
 
 """Tests for combine_pdfs() skip pages, mismatch handling, and config rendering."""
 
@@ -44,6 +45,13 @@ def test_skip_pages_applied_to_every_pdf(tmp_path):
     make_pdf(tmp_path / "b.pdf", 3)
     out = combine(tmp_path, skip_pages="1")
     assert widths(out) == [613, 614, 613, 614]
+
+
+def test_skip_to_end_keeps_first_page_of_each(tmp_path):
+    make_pdf(tmp_path / "a.pdf", 3)
+    make_pdf(tmp_path / "b.pdf", 2)
+    out = combine(tmp_path, skip_pages="2-end")
+    assert widths(out) == [612, 612]
 
 
 def test_existing_output_is_not_an_input(tmp_path):

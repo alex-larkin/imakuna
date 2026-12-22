@@ -3,6 +3,7 @@
 _Note: Written by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin_
 _Updated by Claude (Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: interactive screen (TUI), desktop icon, skip pages, page-count check, command-line options; final-review fixes_
 _Updated by Claude (Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: numbered settings screen, if-exists setting (`--if-exists`), A5, key_reader.py_
+_Updated by Claude (Opus 5.5) on 21 Dec, 2026, for Alex Larkin: "end" in skip pages_
 _Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
 Combine every PDF in a folder into a single PDF document.
@@ -161,7 +162,7 @@ Options you leave out come from `pdf_combine.yaml`. With no folder, it uses
 | Option                  | Meaning                                                           |
 | ----------------------- | ----------------------------------------------------------------- |
 | `folder`                | Folder of PDFs. Default: `paths.input_folder`.                    |
-| `--skip-pages TEXT`     | Pages to drop from every PDF, like `"1, 3-5"`.                    |
+| `--skip-pages TEXT`     | Pages to drop from every PDF, like `"1, 3-5, 2-end"`.                    |
 | `--expected-pages N`    | Report PDFs that don't have `N` pages (counted before skipping).  |
 | `--allow-mismatch`      | Combine anyway when page counts don't match.                      |
 | `--page-size SIZE`      | `letter`, `a4`, `a5`, `legal`, or `a3`.                           |
@@ -198,11 +199,18 @@ keep the old behavior.
 `skip_pages` drops the same pages from **every** PDF, written the way you pick
 pages to print in a print dialog:
 
-| Text      | Skips                         |
-| --------- | ----------------------------- |
-| `1`       | the first page                |
-| `1, 3-5`  | pages 1, 3, 4 and 5           |
-| `2-4, 8`  | pages 2, 3, 4 and 8           |
+| Text      | Skips                                          |
+| --------- | ---------------------------------------------- |
+| `1`       | the first page                                 |
+| `1, 3-5`  | pages 1, 3, 4 and 5                            |
+| `2-4, 8`  | pages 2, 3, 4 and 8                            |
+| `2-end`   | page 2 to the last page (keeps only page 1)    |
+| `end`     | the last page                                  |
+| `1, end`  | the first and last pages                       |
+
+`end` means each PDF's own last page, so `2-end` works on PDFs of any length
+(capitals don't matter: `END` works too). A range can't start at `end`, so
+`end-2` is an error.
 
 Pages that don't exist in a given PDF (say, page 7 of a 4-page PDF) are ignored
 for that PDF. Invalid text such as `5-3` or `abc` is rejected with an error
@@ -276,7 +284,7 @@ page_normalization:
   target_page_size: a4
 
 page_selection:
-  # Pages to drop from EVERY PDF, like a print dialog: "1, 3-5". "" = keep all.
+  # Pages to drop from EVERY PDF, like a print dialog: "1, 3-5, 2-end". "" = keep all.
   skip_pages: ""
   # Warn if a PDF doesn't have this many pages (before skipping). null = no check.
   expected_pages: null
@@ -296,7 +304,7 @@ ui:
 | `sorting.sort_ascending`             | bool    | `true` = merge A-Z, `false` = merge Z-A.                          |
 | `page_normalization.normalize`       | bool    | Rescale all pages to a uniform paper size.                        |
 | `page_normalization.target_page_size`| string  | `letter`, `a4`, `a5`, `legal`, or `a3`.                           |
-| `page_selection.skip_pages`          | string  | Pages to drop from every PDF, like `"1, 3-5"`. `""` = keep all.   |
+| `page_selection.skip_pages`          | string  | Pages to drop from every PDF, like `"1, 3-5, 2-end"`. `""` = keep all.   |
 | `page_selection.expected_pages`      | int/null | Flag PDFs that don't have this many pages. `null` = no check.    |
 | `ui.language`                        | string  | Language code for the interactive screen.                         |
 

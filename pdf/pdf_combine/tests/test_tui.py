@@ -1,6 +1,7 @@
 # Tests for the pdf_combine settings screen (pure parts, and the loop with a fake key reader)
 #   Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin
 #   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: rewritten for the numbered settings screen; stricter loop tests, error handling; final-review fixes (Back, bool select, page-count failure, labels)
+#   Updated by Claude (Claude Opus 5.5) on 21 Dec, 2026, for Alex Larkin: "end" in skip pages
 #   Copyright © 2026 SIL Global
 #   SPDX-License-Identifier: MIT
 
@@ -40,6 +41,11 @@ def test_action_for_key():
     assert tui.action_for_key("q") == ("quit", None)
     assert tui.action_for_key("escape") == ("quit", None)
     assert tui.action_for_key("x") == ("ignore", None)
+
+
+def test_validate_skip_accepts_end():
+    assert tui._validate_skip("2-end") is True
+    assert isinstance(tui._validate_skip("end-2"), str)
 
 
 def test_apply_edit_each_setting():

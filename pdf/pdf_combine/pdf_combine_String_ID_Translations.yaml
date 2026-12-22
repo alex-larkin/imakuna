@@ -3,6 +3,7 @@
 #   Written by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin.
 #   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: error, overwrite and empty-name strings
 #   Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: settings screen strings
+#   Updated by Claude (Claude Opus 5.5) on 21 Dec, 2026, for Alex Larkin: "end" in skip pages
 #   Copyright © 2026 SIL Global
 #   SPDX-License-Identifier: MIT
 
@@ -17,7 +18,7 @@ strings:
 
   prompt_skip_pages:
     context: Question. Pages to drop from every PDF, written like a print dialog.
-    eng: "Pages to skip in every PDF, e.g. 1, 3-5 (blank = keep all):"
+    eng: "Pages to skip in every PDF, e.g. 1, 3-5, 2-end (blank = keep all):"
 
   prompt_expected_pages:
     context: Question. Optional page count every PDF should have.

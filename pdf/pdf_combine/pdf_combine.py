@@ -4,6 +4,7 @@
 # Config externalized to YAML by Claude (Opus 4.8) on 07 Jun, 2026, for Alex Larkin
 # Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: skip pages, page-count check, exclude previous output, config save/render, command-line options; final-review fixes (config robustness, single-quoted YAML, per-file page errors, same-name notice)
 # Updated by Claude (Claude Sonnet 5.5) on 21 Dec, 2026, for Alex Larkin: A5, if_exists setting, free output name, earlier "(n)" outputs never re-merged; --if-exists (ask = new-name on the command line); null if_exists, same-name notice, strict "(n)" filter; exclusive write for new-name
+# Updated by Claude (Claude Opus 5.5) on 21 Dec, 2026, for Alex Larkin: "end" in skip pages
 
 """pdf_combine.py -- combine all PDFs in a folder into one document.
 
@@ -12,7 +13,7 @@ PDF_COMBINE_CONFIG environment variable). See README.md for full usage,
 configuration, and limitations.
 
 combine_pdfs() never prompts. It can drop the same pages from every PDF
-(skip_pages, written like a print dialog: "1, 3-5"), and can check that each
+(skip_pages, written like a print dialog: "1, 3-5, 2-end"), and can check that each
 PDF has expected_pages pages. If any PDF does not, it raises
 PageCountMismatchError, or asks the on_mismatch callback whether to continue.
 A previously generated output file in the input folder is never re-merged: that
@@ -95,7 +96,7 @@ _CONFIG_LAYOUT = [
         ("target_page_size", "letter, a4, a5, legal, or a3"),
     ]),
     ("page_selection", [
-        ("skip_pages", 'Pages to drop from EVERY PDF, like a print dialog: "1, 3-5". "" = keep all'),
+        ("skip_pages", 'Pages to drop from EVERY PDF, like a print dialog: "1, 3-5, 2-end". "" = keep all'),
         ("expected_pages", "Warn if a PDF doesn't have this many pages (before skipping). null = no check"),
     ]),
     ("ui", [
@@ -345,7 +346,7 @@ def combine_pdfs(
         normalize_page_size: Rescale all pages to a uniform paper size (fixes
                              scanned PDFs appearing oversized next to print-to-PDF pages)
         target_page_size: Target paper size key — "letter", "a4", "a5", "legal", or "a3"
-        skip_pages: Pages to drop from every PDF, like a print dialog ("1, 3-5").
+        skip_pages: Pages to drop from every PDF, like a print dialog ("1, 3-5", or "2-end" for page 2 to the last page).
                     "" keeps all pages. Raises ValueError if the text is invalid.
         expected_pages: If set, PDFs with a different page count (before skipping)
                         are reported as mismatches.
@@ -512,7 +513,7 @@ def _build_parser() -> argparse.ArgumentParser:
     )
     p.add_argument("folder", nargs="?", help="folder of PDFs (default: input_folder in the YAML)")
     p.add_argument("--skip-pages", metavar="TEXT",
-                   help='pages to drop from every PDF, like a print dialog: "1, 3-5"')
+                   help='pages to drop from every PDF, like a print dialog: "1, 3-5, 2-end"')
     p.add_argument("--expected-pages", type=_expected_pages_arg, metavar="N",
                    help="report PDFs that don't have N pages (before skipping)")
     p.add_argument("--allow-mismatch", action="store_true",
