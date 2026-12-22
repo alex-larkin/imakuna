@@ -16,6 +16,25 @@ result has only the 1-page PDF. The only sign is one console line,
 **Goal:** a real input is never dropped because of its name, and an earlier
 output is still left out, even if it was renamed.
 
+**Use case to support: add a page to a PDF and keep its name.** Put a cover
+page (say `0 cover.pdf`) next to `Report.pdf`, set the output name to
+`Report`, and combine. The result should be the cover followed by all of
+`Report.pdf`, saved as `Report.pdf` (`if_exists: overwrite`) or
+`Report (2).pdf` (`new-name`). Today `Report.pdf` is dropped and the output is
+just the cover. With the mark, `Report.pdf` is unmarked, so it is kept. Points
+to handle for this case:
+- **Overwriting a file that is also an input.** `PdfReader` reads pages lazily
+  from the open file, so writing over `Report.pdf` while it is still being read
+  could fail (Windows file lock) or write damaged pages. Write to a temporary
+  file in the same folder, close the readers, then replace the original
+  (`os.replace`).
+- **A second run** in the same folder: the new `Report.pdf` now carries the
+  mark, so it is left out and only the cover is combined. To add another page
+  later, the user has to keep the unmarked original, or the tool needs a way
+  to say "include this marked file anyway". Decide which.
+- **Order:** the added page comes first only if its name sorts first (or last,
+  with Z-A). Say so in the README example.
+
 **Proposed:** when writing the output, add a custom metadata entry (e.g.
 `/PdfCombineOutput`, through pypdf's `PdfWriter.add_metadata`). While
 collecting inputs, leave out only PDFs that carry that entry, and say so for
