@@ -162,7 +162,7 @@ Options you leave out come from `pdf_combine.yaml`. With no folder, it uses
 | Option                  | Meaning                                                           |
 | ----------------------- | ----------------------------------------------------------------- |
 | `folder`                | Folder of PDFs. Default: `paths.input_folder`.                    |
-| `--skip-pages TEXT`     | Pages to drop from every PDF, like `"1, 3-5, 2-end"`.                    |
+| `--skip-pages TEXT`     | Pages to drop from every PDF, like `"1, 3-5, 2-end"`.             |
 | `--expected-pages N`    | Report PDFs that don't have `N` pages (counted before skipping).  |
 | `--allow-mismatch`      | Combine anyway when page counts don't match.                      |
 | `--page-size SIZE`      | `letter`, `a4`, `a5`, `legal`, or `a3`.                           |
@@ -304,7 +304,7 @@ ui:
 | `sorting.sort_ascending`             | bool    | `true` = merge A-Z, `false` = merge Z-A.                          |
 | `page_normalization.normalize`       | bool    | Rescale all pages to a uniform paper size.                        |
 | `page_normalization.target_page_size`| string  | `letter`, `a4`, `a5`, `legal`, or `a3`.                           |
-| `page_selection.skip_pages`          | string  | Pages to drop from every PDF, like `"1, 3-5, 2-end"`. `""` = keep all.   |
+| `page_selection.skip_pages`          | string  | Pages to drop from each PDF: `"1, 3-5, 2-end"`. `""` = keep all.  |
 | `page_selection.expected_pages`      | int/null | Flag PDFs that don't have this many pages. `null` = no check.    |
 | `ui.language`                        | string  | Language code for the interactive screen.                         |
 
