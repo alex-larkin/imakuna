@@ -2,6 +2,10 @@
 
 _Note: Written by Claude (claude-sonnet-4-6) on 26 May, 2026, for Alex Larkin_
 
+_Copyright © 2026 SIL Global_
+
+_SPDX-License-Identifier: MIT_
+
 Toggles Windows 11 between Light Mode and Dark Mode for both apps and the system UI. Optionally applies a preset accent color to the taskbar and title bar in dark mode. Changes take effect immediately — no sign-out or restart required.
 
 ---
@@ -53,6 +57,12 @@ To find your accent color value:
 ---
 
 ## Troubleshooting
+
+### Some apps don't switch
+
+The toggle changes Windows' system-wide theme settings. An app only follows them if its own theme option is set to match the system. If some apps stay light or dark after toggling, open that app's settings (usually under **Appearance**, **Theme**, or **General**) and set the theme to **Use system setting** (sometimes called **System default** or **Follow system**). Apps already open may need a moment to react, and a few older apps only check the setting at startup, so restart them if needed.
+
+### Hotkey flashes a window but nothing happens
 
 If the hotkey flashes a window but nothing happens, the script is likely erroring silently. Temporarily edit the shortcut's Target field, replacing `-WindowStyle Hidden` with `-NoExit`:
 
