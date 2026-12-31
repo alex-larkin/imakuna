@@ -1,75 +1,24 @@
-# LightModeDarkModeToggle
+# Light Dark Mode Toggle has moved
 
-_Note: Written by Claude (claude-sonnet-4-6) on 26 May, 2026, for Alex Larkin_
+_README written by Claude (Claude Sonnet 5.6) on 30 Dec, 2026, for Alex Larkin._
 
-_Copyright © 2026 SIL Global_
+_Copyright © 2026 SIL Global. SPDX-License-Identifier: MIT_
 
-_SPDX-License-Identifier: MIT_
+**Get the new version here: <https://github.com/alex-larkin/light-dark-mode-toggle>**
 
-Toggles Windows 11 between Light Mode and Dark Mode for both apps and the system UI. Optionally applies a preset accent color to the taskbar and title bar in dark mode. Changes take effect immediately — no sign-out or restart required.
+It has been completely rewritten, with a user interface that is easy to install and use. You no longer need to install a PowerShell module, edit a settings file, or make a shortcut by hand.
 
----
+## How to get it
 
-## Requirements
+1. Open <https://github.com/alex-larkin/light-dark-mode-toggle>.
+2. Under **Releases**, click the latest version.
+3. Under **Assets**, download **LightDarkModeToggle.exe**.
+4. Double-click the downloaded file, then press **Install**.
 
-- Windows 11
-- PowerShell 5.1+
-- [`powershell-yaml`](https://github.com/cloudbase/powershell-yaml) module
+The app is not signed, so your browser or Windows may warn you about it. The [new project's page](https://github.com/alex-larkin/light-dark-mode-toggle#readme) explains what you will see and how to check that the file is safe.
 
-Install the module once with:
+## If you used the old script
 
-```powershell
-Install-Module powershell-yaml -Scope CurrentUser
-```
+Delete the shortcut you made for it, so that it does not compete with the new app for your shortcut keys.
 
----
-
-## Setup
-
-### 1. Data file setup
-
-On first run, the script auto-creates `Config\LightModeDarkModeToggle.yaml` with safe defaults (`Config\LightModeDarkModeToggle.yaml.template` documents the same schema and is what the script copies from - edit the live `.yaml`, not the template, unless you're changing the shared defaults).
-
-To find your accent color value:
-
-1. Pick an accent color in **Windows Settings → Personalization → Colors**.
-2. Run in PowerShell:
-   ```powershell
-   (Get-ItemProperty "HKCU:\SOFTWARE\Microsoft\Windows\DWM").AccentColor
-   ```
-3. Paste the result into `accent_color` in your config file.
-
-`dark_mode.use_accent_color` / `light_mode.use_accent_color` control whether that color is applied to the taskbar/title bar when entering the respective mode.
-
-### 2. Keyboard shortcut
-
-1. Right-click the desktop → **New → Shortcut**.
-2. In the **Target** field, paste (editing the path to match where the script lives):
-   ```
-   powershell.exe -WindowStyle Hidden -ExecutionPolicy Bypass -File "C:\full\path\to\LightModeDarkModeToggle.ps1"
-   ```
-   > Tip: in File Explorer, hold **Shift** and right-click the `.ps1` file, then choose **Copy as path** to get the quoted path.
-3. In the **Start in** field, paste just the folder path (no filename).
-4. Name the shortcut and click **Finish**.
-5. Right-click the shortcut → **Properties → Shortcut tab** → click in **Shortcut key** → press your desired key (e.g. `E` becomes `Ctrl+Alt+E`). Click **OK**.
-6. The shortcut **must stay on the Desktop or in the Start Menu** for the hotkey to work globally. Moving it to a regular folder silently disables the hotkey.
-
----
-
-## Troubleshooting
-
-### Some apps don't switch
-
-The toggle changes Windows' system-wide theme settings. An app only follows them if its own theme option is set to match the system. If some apps stay light or dark after toggling, open that app's settings (usually under **Appearance**, **Theme**, or **General**) and set the theme to **Use system setting** (sometimes called **System default** or **Follow system**). Apps already open may need a moment to react, and a few older apps only check the setting at startup, so restart them if needed.
-
-### Hotkey flashes a window but nothing happens
-
-If the hotkey flashes a window but nothing happens, the script is likely erroring silently. Temporarily edit the shortcut's Target field, replacing `-WindowStyle Hidden` with `-NoExit`:
-
-```
-powershell.exe -NoExit -ExecutionPolicy Bypass -File "C:\...\LightModeDarkModeToggle.ps1"
-```
-
-This keeps the window open so you can read the error. Change it back to `-WindowStyle Hidden` once resolved.
-
----
+The old script is still in this folder, but the new app replaces it. Its instructions are in [README-ARCHIVE.md](README-ARCHIVE.md).
